@@ -1,0 +1,15 @@
+{"ts":"2026-11-30T15:53:25.036Z","runId":2,"stage":2,"wave":10,"build":"v0.4","type":"buy","item":"s_critdmg","rarity":"common","cost":43,"ownedLv":0}
+{"ts":"2026-11-30T15:53:41.988Z","runId":2,"stage":2,"wave":10,"build":"v0.4","type":"upgrade-pick","id":"u_pick","charLevel":29,"legacy":false}
+{"ts":"2026-11-30T15:53:52.569Z","runId":2,"stage":2,"wave":10,"build":"v0.4","type":"weapon-merge","weapon":"laser","lv":4}
+{"ts":"2026-11-30T15:53:52.569Z","runId":2,"stage":2,"wave":10,"build":"v0.4","type":"upgrade-pick","id":"u_weapon","charLevel":30,"legacy":false}
+{"ts":"2026-11-30T15:54:03.230Z","runId":2,"stage":2,"wave":10,"build":"v0.4","type":"upgrade-pick","id":"u_armor","charLevel":31,"legacy":false}
+{"ts":"2026-11-30T15:55:06.053Z","runId":2,"stage":2,"wave":10,"build":"v0.4","type":"wave-review","charLevel":31,"kills":175,"dmgTaken":4,"hpPct":100,"weapons":6,"slots":6,"rating":3,"skipped":false,"tags":[],"text":"这个boss刚出来1000滴血露头它就死了。然后这个是太短了吗？血量再加一点点，然后再加点多点这个攻击方式给它。然后另外的就是这个时长需要拉长一点，太短了25秒钟，根本就没开始打呢，至少得一两分钟。然后就是这个随机武器，这个里边随机出来什么武器，根本没有提示，不知道随机出来啥，你这些刀啊、斧啊、剑呐，那些东西，武器数量太少了，武器数量再加一点。然后升级的，从LV1升级到LV2，有什么特殊的？不能只加弓箭，没什么意义，再多加点什么其他的特效的东西","lastWave":true,"syn":["blade","gunner","hybrid","arsenal","mono"],"weaponLv":"knife4,pistol4,laser4,shotgun4,smg4,knife1","comboBest":89}
+{"ts":"2026-11-30T15:55:06.054Z","runId":2,"stage":2,"wave":10,"build":"v0.4","type":"level-clear","level":2,"level_":31,"kills":964}
+{"ts":"2026-12-01T02:29:55.245Z","runId":1,"stage":1,"wave":1,"build":"v0.4","type":"run-start","level":1}
+{"ts":"2026-12-01T02:30:05.601Z","runId":1,"stage":1,"wave":1,"build":"v0.4","type":"run-start","level":1}
+{"ts":"2026-12-01T02:30:36.025Z","runId":1,"stage":1,"wave":1,"build":"v0.4","type":"run-start","level":1}
+{"ts":"2026-12-01T02:30:51.757Z","runId":1,"stage":1,"wave":1,"build":"v0.4","type":"run-start","level":1}
+{"ts":"2026-12-01T02:31:25.757Z","runId":1,"stage":1,"wave":1,"build":"v0.4","type":"run-start","level":1}
+{"ts":"2026-12-01T02:31:37.873Z","runId":1,"stage":1,"wave":1,"build":"v0.4","type":"run-start","level":1}
+{"ts":"2026-12-01T02:32:09.444Z","runId":1,"stage":1,"wave":1,"build":"v0.4","type":"run-start","level":1}
+{"ts":"2026-12-01T02:32:21.086Z","runId":1,"stage":1,"wave":1,"build":"v0.4","type":"run-start","level":1}

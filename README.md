@@ -1,4 +1,4 @@
-# SPUD BRAWL · 土豆兄弟风格割草生存原型 v0.7
+# SPUD BRAWL · 土豆兄弟风格割草生存原型 v0.8
 
 单文件、零依赖的 Canvas 2D 原型。双击 `index.html` 就能玩；跑 `node server.js` 则会把你的评分反馈自动记到 `logs/feedback.jsonl`。
 
@@ -15,7 +15,32 @@
 
 - **上传**：`git add -A` → 自动提交（说明是 `一键上传：时间戳`，也能写 `.\push.ps1 "这次改了啥"`）→ 先和远端对齐（有分叉自动 rebase）→ `push`
 - **拉取**：先把本机未提交的改动自动提交掉（不会丢）→ `git pull --rebase` → 打印这次变了哪些文件
-- 进仓库的只有 `game.js` / `index.html` / `server.js` / `README.md` 和这两个脚本；`logs/`、`.shots/`、`shots/`、`dist/`、`.dsh-pilot/`、`tools/` 都在 `.gitignore` 里，纯本机数据不往上传
+- 进仓库的：`game.js` / `index.html` / `server.js` / `README.md`、`logs/`（含历史归档）、`tools/wss-upload.js`，以及这两个同步脚本
+- 不进仓库的：`.shots/`、`shots/`、`dist/`、`.dsh-pilot/`（截图和打包产物，体积大）
+
+---
+
+## v0.8：四种操作方式
+
+标题页和暂停页都有一排「操作方式」按钮，点一下切换，**会记住上次选择**（存 localStorage）。
+键盘 `F4` 也能快速轮换。
+
+| 方式 | 怎么玩 |
+| --- | --- |
+| **键盘** | WASD / 方向键 移动，空格 冲刺 |
+| **鼠标跟随** | **光标就是主角**，晃鼠标人就跟着晃，**左键冲刺**（进去后系统光标自动隐藏） |
+| **触屏摇杆** | 左侧拖动当虚拟摇杆，**右半屏随便点都是冲刺**，右下角另有一个冲刺圆钮（带冷却环） |
+| **陀螺仪** | 倾斜手机移动（首次会申请权限），右侧点按冲刺 |
+
+细节：
+
+- **鼠标跟随**用 30/秒 的指数逼近（`CFG.mouse.follow`），几乎跟手又不抖；光标出界会被夹在场地里
+- 触屏摇杆**手指可以一直拖着走**，圆心会跟着手指平移，不会"跑出圈就断"
+- 陀螺仪有 0.16 的**死区**防手抖；以你拿起手机那一刻的姿态为**零点**，±26° 打满
+- 手机**竖屏会提示横过来**（不然战场太小）
+- **键盘在所有模式下都仍然可用**，方便在电脑上试触屏/鼠标模式
+- 触屏模式禁用了页面滚动、双击缩放、长按菜单，不会误触发浏览器手势
+- 选鼠标跟随时光标变 `cursor:none`，免得和主角重影
 
 ---
 
@@ -142,21 +167,36 @@
 - **敌人 11 种**（含 4 种新怪 + BOSS）
 - **升级池 17 项 / 商店池 24 项**
 
-## 测试期：反馈怎么到我手里
+## 日志怎么提交（下载仓库就能用）
+
+仓库里带着 `logs/`、`server.js`、`tools/wss-upload.js`，clone 下来**不用装任何依赖**（Node 18+）就能收日志、发日志：
 
 ```powershell
-cd D:\code\game01
-node server.js          # 日志落在 logs\feedback.jsonl
+node server.js          # 起服务，日志落在 logs/feedback.jsonl
 # 打开 http://127.0.0.1:7788/
 ```
 
-每波结束的评分会 POST 到服务端追加一行 JSON。你玩完说一句"看日志"就行。
+每波结束的评分会 POST 到 `/feedback`，服务端**追加**一行 JSON 进 `logs/feedback.jsonl`（目录不存在会自动建）。玩完说一句"看日志"就行。
 
 除了评分，还记录：`run-start` / `level-start` / `enemy-intro` / `buy` / `upgrade-pick` /
 `weapon-merge` / `level-clear` / `death` / `death-review` / `run-win`，
 可以完整还原你每一局的 build 路线和死亡原因。
 
-历史日志：`logs/round1-archive.jsonl`、`logs/round2-archive.jsonl`
+历史日志（都在仓库里）：`logs/round1-archive.jsonl`、`logs/round2-archive.jsonl`、
+`logs/round3-pre.jsonl`、`logs/round4-tests.jsonl`。
+
+想把日志文件发给别人（比如发给我）：
+
+```powershell
+node tools/wss-upload.js logs/feedback.jsonl
+# 打印公共下载链接 / 管理链接 / 取件码
+```
+
+**直接双击 `index.html`（`file://`）的情况**：没有服务端，日志只会进浏览器 localStorage，
+右下角会提示"日志未连上服务端，已存本地"。想要那些记录，就起一次 `node server.js`
+再用 `http://127.0.0.1:7788/` 打开玩（同一个浏览器的 localStorage 还在，历史记录不会丢）。
+
+日志本身也跟着 `spud-push` 一起进仓库，所以日志更新和代码更新是同一次推送。
 
 ---
 
@@ -201,8 +241,9 @@ node server.js          # 日志落在 logs\feedback.jsonl
 
 - `index.html` —— 页面外壳 + 反馈输入框 + 错误提示条
 - `game.js` —— 全部逻辑与渲染（约 3800 行）
-- `server.js` —— 零依赖本地服务 + 日志收集
+- `server.js` —— 零依赖本地服务 + 日志收集（`POST /feedback` → `logs/feedback.jsonl`）
 - `push.ps1` / `push.cmd` —— 一键上传（提交并推送到 GitHub）
 - `pull.ps1` / `pull.cmd` —— 一键拉取（同步远端最新改动）
-- `logs/` —— 反馈日志（active + 历史归档）
-- `.shots/` —— 自检截图（可删）
+- `logs/` —— 反馈日志（active + 历史归档），**仓库里有**
+- `tools/wss-upload.js` —— 零依赖上传脚本：`node tools/wss-upload.js <文件>` 拿分享链接
+- `.shots/` —— 自检截图（可删，不进仓库）

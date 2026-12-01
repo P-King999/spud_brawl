@@ -1,15 +1,13 @@
 # --- 运行时产物 ---
-logs/
 node_modules/
 
 # --- 自检截图 / 打包产物（体积大，不进仓库）---
+# 注意：logs/ 和 tools/ 是要进仓库的——日志和日志采集/上传工具得跟着代码走，
+# 别人 clone 下来才能提交日志。
 .dsh-pilot/
 .shots/
 shots/
 dist/
-
-# --- 本机工具脚本 ---
-tools/
 
 # --- 系统垃圾 ---
 Thumbs.db
