@@ -320,8 +320,8 @@ const CFG = {
   ],
 
   // —— 鼠标跟随：光标即主角目标点 ——
-  // follow 越大越贴手；speedMul 是相对移速的上限，用来给鼠标模式加一点限制
-  mouse: { follow: 20, speedMul: 1.9 },
+  // follow 越大越贴手；speedMul 是速度上限倍数，0 = 不限制（手感优先）
+  mouse: { follow: 30, speedMul: 0 },
   // —— 触屏摇杆死区与半径 ——
   touch: { joyR: 62, dead: 0.14 },
 
@@ -674,7 +674,7 @@ function newState() {
     killer: null, dyingT: 0, runTime: 0, deathReview: false,
     banner: null, stageSelectIndex: 0, legacyPicks: 0, selTab: 0, tagIdx: 0, legacyMode: false,
     introHold: 0, lastEscaped: 0, lvFrom: 1, lvTo: 1, lvFx: 0, lvFxMax: 1.05, lvFxNew: false,
-    lvT: 0, lvTMax: 5, recIdx: 0, lvPicked: 0, lvTotal: 1,
+    lvT: 0, lvTMax: 5, recIdx: 0, lvPicked: 0, lvTotal: 1, lvPick: null,
     hazards: [], weather: null, bolts: [], boltCd: 3,
     mode: null, statue: null, ally: null,
   };
@@ -1731,26 +1731,28 @@ function updatePlayer(dt) {
   p.dashCd = Math.max(0, p.dashCd - dt);
   p.invuln = Math.max(0, p.invuln - dt);
 
-  // —— 鼠标跟随：光标就是主角目标点（跟手，但有速度上限）——
+  // —— 鼠标跟随：光标就是主角目标点（跟手优先）——
   if (INPUT.scheme === 'mouse' && !INPUT.isTouch && mouse.x > -500) {
     const tx = clamp(mouse.x, p.r + 8, W - p.r - 8);
     const ty = clamp(mouse.y, p.r + 8, H - p.r - 8);
-    const k = 1 - Math.exp(-dt * (CFG.mouse.follow || 20));
+    const k = 1 - Math.exp(-dt * (CFG.mouse.follow || 30));
     let dx = (tx - p.x) * k;
     let dy = (ty - p.y) * k;
-    // 限制：鼠标模式最多跑到移速的 speedMul 倍，不能瞬移，保留走位压力
-    const maxStep = p.stats.speed * (CFG.mouse.speedMul || 1.9) * moveMul(p) * (p.dashT > 0 ? CFG.player.dashMul : 1) * dt;
-    const stepLen = Math.hypot(dx, dy);
-    if (stepLen > maxStep && stepLen > 0.0001) {
-      dx = dx / stepLen * maxStep;
-      dy = dy / stepLen * maxStep;
+    // speedMul = 0 表示不限制速度，完全贴手（默认）
+    const mul = CFG.mouse.speedMul || 0;
+    if (mul > 0) {
+      const maxStep = p.stats.speed * mul * moveMul(p) * dt;
+      const stepLen = Math.hypot(dx, dy);
+      if (stepLen > maxStep && stepLen > 0.0001) {
+        dx = dx / stepLen * maxStep;
+        dy = dy / stepLen * maxStep;
+      }
     }
     p.x = clamp(p.x + dx, p.r + 8, W - p.r - 8);
     p.y = clamp(p.y + dy, p.r + 8, H - p.r - 8);
-    if (stepLen > 0.01) {
-      p.lastMove.x = dx / (stepLen || 1); p.lastMove.y = dy / (stepLen || 1);
-      const l = Math.hypot(p.lastMove.x, p.lastMove.y) || 1;
-      p.lastMove.x /= l; p.lastMove.y /= l;
+    const stepLen2 = Math.hypot(dx, dy);
+    if (stepLen2 > 0.01) {
+      p.lastMove.x = dx / stepLen2; p.lastMove.y = dy / stepLen2;
       p.face = Math.atan2(dy, dx);
     }
     finishPlayerTick(dt, p);
@@ -1932,6 +1934,8 @@ function enemyTip(type) {
 // 一波结束：活着的怪「撤退」，不掉任何东西。
 // 这是关键设计——想拿经验和钱，就必须真的打死它们，光躲是没收益的。
 function endWave() {
+  // 升级卡还开着就自动收掉（拿推荐），别卡在波次切换
+  if (state.lvPick) chooseInline(state.lvPick.recIdx || 0);
   state.phase = 'waveclear';
   state.waveClearT = CFG.waveEnd.fleeTime + 0.7;
 
@@ -2127,6 +2131,119 @@ function scoreUpgrade(u) {
     case 'u_mat': s += 3; break;
   }
   return s;
+}
+
+// ============ 21. 升级：战斗内非阻塞三选一 ============
+// 混战里不暂停、只把时间放慢，让"手可以慢一点、脑子还在跑"
+function startInlinePick() {
+  if (state.pendingLevelUps <= 0) return;
+  const offer = rollUpgrades(3);
+  let best = 0, bestScore = -1;
+  offer.forEach((u, i) => {
+    const s = scoreUpgrade(u);
+    u._score = s;
+    if (s > bestScore) { bestScore = s; best = i; }
+  });
+  state.lvPick = {
+    offer,
+    t: CFG.levelupAutoPick,
+    max: CFG.levelupAutoPick,
+    recIdx: best,
+    sel: best,
+  };
+  state.sel = best;
+  SFX.levelup();
+}
+
+function chooseInline(i) {
+  const p = state.lvPick;
+  if (!p) return;
+  const up = p.offer[i];
+  if (!up) return;
+  up.apply(player);
+  player.hp = Math.min(player.hp, player.stats.maxHp);
+  logEvent({ type: 'upgrade-pick', id: up.id, charLevel: state.level, inline: true });
+  state.pendingLevelUps = Math.max(0, state.pendingLevelUps - 1);
+  state.lvPick = null;
+  state.lvPicked = (state.lvPicked || 0) + 1;
+  state.hitStop = Math.max(state.hitStop, 0.05);
+  burst(player.x, player.y, '#ffe066', 10, 160, 3);
+  SFX.buy();
+}
+
+function pickCardRects() {
+  const n = 3, w = 268, gap = 16, h = 96;
+  const total = n * w + (n - 1) * gap;
+  const x0 = (W - total) / 2;
+  const y = H - 226;
+  return Array.from({ length: n }, (_, i) => ({ x: x0 + i * (w + gap), y, w, h }));
+}
+
+function drawInlinePick() {
+  const p = state.lvPick;
+  if (!p) return;
+  const rects = pickCardRects();
+
+  // 顶部一条细提示
+  ctx.save();
+  ctx.globalAlpha = 0.92;
+  ctx.fillStyle = 'rgba(6,10,18,0.86)';
+  rr(W / 2 - 210, 86, 420, 30, 15); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,209,102,0.6)';
+  ctx.lineWidth = 1.4;
+  rr(W / 2 - 210, 86, 420, 30, 15); ctx.stroke();
+  ctx.restore();
+  txt('升级！选一个　1 / 2 / 3　·　' + Math.max(1, Math.ceil(p.t)) + 's 后自动选推荐',
+    W / 2, 101, 12.5, 700, '#ffe066', 'center');
+
+  // 倒计时小环（放在提示条右端，别压住角色）
+  const k = clamp(p.t / (p.max || 5), 0, 1);
+  const cx = W / 2 + 196, cy = 101, rr2 = 9;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(cx, cy, rr2, 0, TAU); ctx.stroke();
+  ctx.strokeStyle = k > 0.35 ? '#ffd166' : '#ff8a8a';
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(cx, cy, rr2, -Math.PI / 2, -Math.PI / 2 + TAU * k); ctx.stroke();
+  ctx.restore();
+
+  p.offer.forEach((it, i) => {
+    const r = rects[i];
+    const rec = i === p.recIdx;
+    const hov = inRect(r, mouse.x, mouse.y) || (PAD.connected && (state.sel || 0) === i);
+    ctx.save();
+    ctx.fillStyle = hov ? 'rgba(255,209,102,0.20)' : 'rgba(255,209,102,0.07)';
+    rr(r.x, r.y, r.w, r.h, 12); ctx.fill();
+    ctx.lineWidth = rec ? 2.4 : (hov ? 2 : 1.2);
+    ctx.strokeStyle = rec ? '#ffd166' : (hov ? 'rgba(255,209,102,0.8)' : 'rgba(255,209,102,0.3)');
+    rr(r.x, r.y, r.w, r.h, 12); ctx.stroke();
+    if (rec) {
+      ctx.fillStyle = '#ffd166';
+      rr(r.x + r.w - 58, r.y - 6, 52, 17, 6); ctx.fill();
+      txt('★推荐', r.x + r.w - 32, r.y + 2.5, 9.5, 800, '#06121c', 'center');
+    }
+    // 图标 + 名字 + 描述
+    txt(it.icon || '★', r.x + 26, r.y + 30, 22, 700, it.color || '#ffd166', 'center');
+    txt(it.name, r.x + 50, r.y + 28, 15, 800, '#eaf4ff');
+    setFont(11.5, 400);
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(198,216,236,0.85)';
+    wrapText(typeof it.desc === 'function' ? it.desc(1) : it.desc, r.x + 50, r.y + 54, r.w - 66, 15);
+    txt('[' + (i + 1) + ']', r.x + 10, r.y + r.h - 12, 10, 700, 'rgba(255,209,102,0.6)');
+    ctx.restore();
+  });
+
+  // 倒计时条（细线，贴卡片上沿，别压在角色身上）
+  const bw = 300, bx = W / 2 - bw / 2, by = H - 232;
+  ctx.save();
+  ctx.fillStyle = 'rgba(255,255,255,0.10)';
+  rr(bx, by, bw, 3, 1.5); ctx.fill();
+  ctx.fillStyle = p.t / p.max > 0.35 ? '#ffd166' : '#ff8a8a';
+  rr(bx, by, Math.max(2, bw * clamp(p.t / p.max, 0, 1)), 3, 1.5); ctx.fill();
+  ctx.restore();
 }
 
 function openLevelUp() {
@@ -2354,13 +2471,17 @@ function update(dt) {
     if (state.phase === 'playing' && state.waveTime >= state.waveDuration) endWave();
     // 升级：先让主角蓄力发光，再弹选择面板
     if (state.phase === 'playing' && state.lvFxNew) {
-      // 升级不再打断战斗：只放一段主角特效，选择留到波次结束
+      // 升级不打断战斗：主角先放个特效，随后弹出非阻塞的三选一
       state.lvFxNew = false;
       state.lvFx = 1.05;
       state.lvFxMax = 1.05;
       state.lvFrom = Math.max(1, state.level - 1);
       state.lvTo = state.level;
       SFX.levelup();
+    }
+    // 特效放完还没选，就弹战斗内三选一（游戏继续，只是变慢）
+    if (state.phase === 'playing' && state.pendingLevelUps > 0 && !state.lvPick && state.lvFx <= 0) {
+      startInlinePick();
     }
   } else if (state.phase === 'waveclear') {
     updateWaveClear(dt);
@@ -3089,7 +3210,7 @@ function drawHUD() {
   txt(Math.round(xpPct * 100) + '%', xx + xw + 30, xy + 7, 12, 700, 'rgba(160,210,230,0.75)', 'center');
 
   // 待分配的升级（升级不再打断战斗，攒着波末一起选）
-  if (state.pendingLevelUps > 0) {
+  if (state.pendingLevelUps > 0 && !state.lvPick) {
     const pulse = 0.6 + 0.4 * Math.abs(Math.sin(state.time * 5));
     ctx.save();
     ctx.globalAlpha = pulse;
@@ -3303,7 +3424,7 @@ function drawTitle() {
   ctx.restore();
 
   txt('SPUD BRAWL', W / 2, 132, 66, 800, '#eaf4ff', 'center');
-  txt('土豆兄弟风格 · 割草生存原型 v0.9', W / 2, 182, 18, 600, 'rgba(150,190,230,0.9)', 'center');
+  txt('土豆兄弟风格 · 割草生存原型 v0.10', W / 2, 182, 18, 600, 'rgba(150,190,230,0.9)', 'center');
 
   const lines = [
     '武器自动开火　·　每关 10 波，第 10 波有 BOSS',
@@ -3734,6 +3855,8 @@ function render() {
   if (state.phase === 'playing' && (INPUT.scheme === 'touch' || INPUT.scheme === 'gyro')) {
     drawTouchControls();
   }
+  // 战斗内升级三选一
+  if (state.phase === 'playing' && state.lvPick) drawInlinePick();
 
   switch (state.phase) {
     case 'levelup': drawLevelUpScreen(); break;
@@ -4408,6 +4531,11 @@ function padBack() {
 
 function padMove(dir) {
   const ph = state.phase;
+  if (ph === 'playing' && state.lvPick) {
+    state.lvPick.sel = clamp((state.lvPick.sel || 0) + dir, 0, 2);
+    SFX.pickup();
+    return;
+  }
   if (ph === 'stageselect') {
     moveStageSelect(dir);
     return;
@@ -4446,8 +4574,10 @@ function padPoll() {
   if (press(9)) togglePause();
 
   if (press(0)) {
-    if (state.phase === 'playing') tryDash();
-    else padConfirm();
+    if (state.phase === 'playing') {
+      if (state.lvPick) chooseInline(state.lvPick.sel || 0);
+      else tryDash();
+    } else padConfirm();
   }
   if (press(1)) padBack();
   if (press(3)) {
@@ -4534,6 +4664,15 @@ function handleKeyDown(e) {
   } else if (ph === 'playing') {
     if (e.code === 'Escape') togglePause();
     if (e.code === 'Space') tryDash();
+    // 战斗内三选一：数字键直接拿
+    if (state.lvPick) {
+      if (e.code === 'Digit1') chooseInline(0);
+      if (e.code === 'Digit2') chooseInline(1);
+      if (e.code === 'Digit3') chooseInline(2);
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') state.lvPick.sel = Math.max(0, (state.lvPick.sel || 0) - 1);
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') state.lvPick.sel = Math.min(2, (state.lvPick.sel || 0) + 1);
+      if (e.code === 'Enter') chooseInline((state.lvPick.sel || 0));
+    }
   } else if (ph === 'paused') {
     if (e.code === 'Escape') togglePause();
   } else if (ph === 'levelup') {
@@ -4584,7 +4723,16 @@ function handleKeyDown(e) {
 
 // 鼠标左键：战斗中如果选了"鼠标跟随"，就是冲刺；其他情况都是菜单点击
 function onLeftDown() {
-  if (state.phase === 'playing' && INPUT.scheme === 'mouse') { tryDash(); return; }
+  if (state.phase === 'playing') {
+    // 升级卡开着的时候，点卡片 = 选它
+    if (state.lvPick) {
+      const rects = pickCardRects();
+      for (let i = 0; i < rects.length; i++) {
+        if (inRect(rects[i], mouse.x, mouse.y)) { chooseInline(i); return; }
+      }
+    }
+    if (INPUT.scheme === 'mouse') { tryDash(); return; }
+  }
   onPointerDown();
 }
 
@@ -4703,6 +4851,14 @@ function loop(t) {
     dt *= 0.12;
   } else if (state.phase === 'dying') {
     dt *= 0.28;
+  }
+  // 战斗内选升级：全世界慢下来（手可以慢，脑子不停）
+  if (state.lvPick && state.phase === 'playing') {
+    dt *= 0.4;
+    state.lvPick.t -= realDt;
+    if (state.lvPick.t <= 0) {
+      chooseInline(state.lvPick.recIdx || 0);
+    }
   }
   padPoll();
   update(dt);
