@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+<title>SPUD BRAWL · 日志导出</title>
+<style>
+  :root { color-scheme: dark; }
+  body {
+    margin: 0; min-height: 100vh; padding: 24px 18px 48px; box-sizing: border-box;
+    background: #05070d; color: #e6f1ff;
+    font: 14px/1.6 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    -webkit-user-select: text; user-select: text;
+  }
+  .wrap { max-width: 760px; margin: 0 auto; }
+  h1 { font-size: 19px; margin: 0 0 4px; font-weight: 700; }
+  h1 span { color: #5fb8ff; }
+  .sub { color: rgba(150,180,210,.65); font-size: 12.5px; margin-bottom: 18px; }
+  .card {
+    background: rgba(10,17,28,.85); border: 1px solid rgba(120,180,255,.18);
+    border-radius: 12px; padding: 16px 18px; margin-bottom: 14px;
+  }
+  .big { font-size: 26px; font-weight: 700; color: #6ef3c5; }
+  .muted { color: rgba(150,180,210,.6); font-size: 12.5px; }
+  .warn { color: #ffbe78; }
+  button {
+    font: inherit; font-weight: 600; cursor: pointer;
+    padding: 9px 16px; border-radius: 9px; margin: 6px 8px 0 0;
+    color: #e6f1ff; background: rgba(40,80,130,.55);
+    border: 1px solid rgba(120,180,255,.35);
+  }
+  button:hover { background: rgba(55,110,175,.7); }
+  button:disabled { opacity: .4; cursor: not-allowed; }
+  button.danger { background: rgba(110,30,40,.5); border-color: rgba(255,120,140,.35); }
+  pre {
+    max-height: 260px; overflow: auto; margin: 10px 0 0; padding: 12px;
+    background: #04070c; border: 1px solid rgba(120,180,255,.12); border-radius: 9px;
+    font: 12px/1.55 Consolas, monospace; color: rgba(200,220,240,.85); white-space: pre;
+  }
+  code { background: rgba(120,180,255,.12); padding: 1px 5px; border-radius: 4px; font-size: 12.5px; }
+  .ok { color: #6ef3c5; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>SPUD BRAWL <span>· 日志导出</span></h1>
+  <div class="sub">把浏览器里攒下的对局日志导出成文件，直接发出去就行。</div>
+
+  <div class="card">
+    <div><span class="big" id="n">0</span> <span class="muted">条本地日志</span></div>
+    <div class="muted" id="range">—</div>
+    <div class="muted" id="hint"></div>
+  </div>
+
+  <div class="card">
+    <button id="dl" disabled>下载为 .jsonl</button>
+    <button id="copy" disabled>复制全部</button>
+    <button id="del" class="danger" disabled>清空本地日志</button>
+    <div class="muted" id="msg"></div>
+    <pre id="preview">（还没有日志）</pre>
+  </div>
+
+  <div class="card muted">
+    两种提交途径：<br />
+    · 跑了 <code>node server.js</code> → 日志已经落在仓库的 <code>logs/feedback.jsonl</code>，不用管这一页<br />
+    · 没跑服务端（双击打开 / 手机上玩）→ 用上面的按钮导出一份，再发给作者<br />
+    <span id="origin"></span>
+  </div>
+</div>
+
+<script>
+(function () {
+  var KEY = 'spud_logs';
+  var $ = function (id) { return document.getElementById(id); };
+  var logs = [];
+
+  $('origin').textContent = '当前页面来源：' + location.protocol + '//' + (location.host || location.pathname.replace(/[^/]*$/, ''));
+
+  function read() {
+    try {
+      var raw = localStorage.getItem(KEY) || '[]';
+      var arr = JSON.parse(raw);
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) { return []; }
+  }
+
+  function fmt(ts) {
+    if (!ts) return '?';
+    var d = new Date(ts);
+    if (isNaN(d.getTime())) return String(ts);
+    var p = function (x) { return (x < 10 ? '0' : '') + x; };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) +
+      ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  }
+
+  function render() {
+    logs = read();
+    $('n').textContent = logs.length;
+    var has = logs.length > 0;
+    $('dl').disabled = !has;
+    $('copy').disabled = !has;
+    $('del').disabled = !has;
+
+    if (has) {
+      $('range').textContent = '时间范围：' + fmt(logs[0].ts) + ' → ' + fmt(logs[logs.length - 1].ts);
+      $('hint').textContent = '';
+      var tail = logs.slice(-8).map(function (r) {
+        return fmt(r.ts) + '  ' + (r.type || '?') +
+          (r.stage ? '  第' + r.stage + '关' : '') +
+          (r.wave ? '  第' + r.wave + '波' : '') +
+          (typeof r.rating === 'number' ? '  评分' + r.rating : '');
+      }).join('\n');
+      $('preview').textContent = '最近 8 条：\n' + tail;
+    } else {
+      $('range').textContent = '时间范围：—';
+      $('hint').textContent = '这一页读的是和游戏同一个浏览器里的 localStorage；先玩一局，波次评分提交后就会有了。';
+      $('preview').textContent = '（还没有日志）';
+    }
+  }
+
+  function toJsonl() {
+    return logs.map(function (r) { return JSON.stringify(r); }).join('\n') + '\n';
+  }
+
+  function stamp() {
+    var d = new Date(), p = function (x) { return (x < 10 ? '0' : '') + x; };
+    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+  }
+
+  $('dl').addEventListener('click', function () {
+    var blob = new Blob([toJsonl()], { type: 'application/x-ndjson;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'spud-logs-' + stamp() + '.jsonl';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+    $('msg').innerHTML = '<span class="ok">已导出 ' + logs.length + ' 条</span>（在「下载」文件夹里）';
+  });
+
+  $('copy').addEventListener('click', function () {
+    var text = toJsonl();
+    var done = function () { $('msg').innerHTML = '<span class="ok">已复制 ' + logs.length + ' 条到剪贴板</span>'; };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done, function () { fallback(); });
+    } else { fallback(); }
+    function fallback() {
+      var ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.cssText = 'position:fixed;left:-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); done(); }
+      catch (e) { $('msg').textContent = '复制失败，请用「下载为 .jsonl」'; }
+      document.body.removeChild(ta);
+    }
+  });
+
+  $('del').addEventListener('click', function () {
+    if (!confirm('清空本机浏览器里的 ' + logs.length + ' 条日志？清完就找不回来了（建议先导出）。')) return;
+    try { localStorage.removeItem(KEY); } catch (e) { }
+    $('msg').textContent = '已清空';
+    render();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

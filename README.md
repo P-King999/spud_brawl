@@ -15,7 +15,7 @@
 
 - **上传**：`git add -A` → 自动提交（说明是 `一键上传：时间戳`，也能写 `.\push.ps1 "这次改了啥"`）→ 先和远端对齐（有分叉自动 rebase）→ `push`
 - **拉取**：先把本机未提交的改动自动提交掉（不会丢）→ `git pull --rebase` → 打印这次变了哪些文件
-- 进仓库的：`game.js` / `index.html` / `server.js` / `README.md`、`logs/`（含历史归档）、`tools/wss-upload.js`，以及这两个同步脚本
+- 进仓库的：`game.js` / `index.html` / `server.js` / `logs.html` / `README.md`、`logs/`（含历史归档）、`tools/wss-upload.js`，以及这两个同步脚本
 - 不进仓库的：`.shots/`、`shots/`、`dist/`、`.dsh-pilot/`（截图和打包产物，体积大）
 
 ---
@@ -192,9 +192,15 @@ node tools/wss-upload.js logs/feedback.jsonl
 # 打印公共下载链接 / 管理链接 / 取件码
 ```
 
-**直接双击 `index.html`（`file://`）的情况**：没有服务端，日志只会进浏览器 localStorage，
-右下角会提示"日志未连上服务端，已存本地"。想要那些记录，就起一次 `node server.js`
-再用 `http://127.0.0.1:7788/` 打开玩（同一个浏览器的 localStorage 还在，历史记录不会丢）。
+**直接双击 `index.html`（`file://`）或手机上玩的情况**：没有服务端，日志只进浏览器 localStorage，
+右下角会提示"日志未连上服务端，已存本地"。想要那些记录，打开仓库里的 **`logs.html`**：
+
+- 显示攒了多少条、时间范围、最近 8 条预览
+- **下载为 .jsonl** / **复制全部** / 清空（二次确认）
+- 纯静态页，`file://` 双击也能用，手机上打开就能导出，发出来就行
+
+或者起一次 `node server.js`，再用 `http://127.0.0.1:7788/` 打开玩（同一个浏览器的
+localStorage 还在，历史记录不会丢），日志就直接落进 `logs/feedback.jsonl` 了。
 
 日志本身也跟着 `spud-push` 一起进仓库，所以日志更新和代码更新是同一次推送。
 
@@ -242,6 +248,7 @@ node tools/wss-upload.js logs/feedback.jsonl
 - `index.html` —— 页面外壳 + 反馈输入框 + 错误提示条
 - `game.js` —— 全部逻辑与渲染（约 3800 行）
 - `server.js` —— 零依赖本地服务 + 日志收集（`POST /feedback` → `logs/feedback.jsonl`）
+- `logs.html` —— 日志导出页（不跑服务端时，从 localStorage 导出 .jsonl）
 - `push.ps1` / `push.cmd` —— 一键上传（提交并推送到 GitHub）
 - `pull.ps1` / `pull.cmd` —— 一键拉取（同步远端最新改动）
 - `logs/` —— 反馈日志（active + 历史归档），**仓库里有**
