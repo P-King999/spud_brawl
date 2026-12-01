@@ -302,6 +302,7 @@ const CFG = {
   carryOverBetweenLevels: false,          // false = 每关重置（等级/武器/材料），true = 一路继承
   reviewEveryWave: true,                  // 每波结束弹「打分 + 反馈」面板
   levelupChargeTime: 1.05,               // 升级前的蓄力发光时长（秒）
+  levelupAutoPick: 5,                    // 升级界面不点的话，几秒后自动拿"推荐"项
   xpWarnAt: 0.72,                         // 经验到 72% 开始预警发光
 
   // —— 经验球存活时间：不捡会消失；消失前闪烁提醒 ——
@@ -392,16 +393,29 @@ const CLS_LABEL = { melee: '近战', ranged: '远程', aura: '环绕' };
 const ENEMIES = {
   grunt: { name: '土豆虫', hp: 22, speed: 78, r: 15, dmg: 8, xp: 1, mat: 1, color: '#7bd88f', kind: 'chase', shape: 'blob' },
   runner: { name: '跳跳鼠', hp: 13, speed: 168, r: 11, dmg: 6, xp: 1, mat: 1, color: '#ff8fa3', kind: 'chase', shape: 'tri' },
-  brute: { name: '大块头', hp: 88, speed: 56, r: 27, dmg: 16, xp: 4, mat: 3, color: '#c58cff', kind: 'chase', shape: 'box', crit: 0.12, critMult: 2 },
-  shooter: { name: '投手', hp: 26, speed: 72, r: 14, dmg: 8, xp: 2, mat: 2, color: '#38d6c4', kind: 'ranged', shape: 'blob', keep: 250, shootCd: 1.7, projSpeed: 300, projDmg: 9 },
-  bomber: { name: '自爆菌', hp: 32, speed: 112, r: 14, dmg: 0, xp: 2, mat: 2, color: '#ff7043', kind: 'bomber', shape: 'blob', boomDmg: 26, boomR: 82 },
-  mage: { name: '幽火法师', hp: 44, speed: 62, r: 16, dmg: 10, xp: 3, mat: 3, color: '#66d9ff', kind: 'ranged', shape: 'box', keep: 300, shootCd: 2.4, projSpeed: 250, projDmg: 8, burst: 3, crit: 0.1 },
+  brute: { name: '大块头', hp: 88, speed: 56, r: 27, dmg: 16, xp: 4, mat: 3, color: '#c58cff', kind: 'chase', shape: 'box', crit: 0.12, critMult: 2, onHit: { type: 'weak', amt: 0.3, dur: 3.5 } },
+  shooter: {
+    name: '投手', hp: 26, speed: 72, r: 14, dmg: 8, xp: 2, mat: 2, color: '#38d6c4',
+    kind: 'ranged', shape: 'blob', keep: 250, shootCd: 1.7, projSpeed: 300, projDmg: 9,
+    onHit: { type: 'slow', amt: 0.28, dur: 1.6, chance: 0.65 },
+  },
+  bomber: {
+    name: '自爆菌', hp: 32, speed: 112, r: 14, dmg: 0, xp: 2, mat: 2, color: '#ff7043',
+    kind: 'bomber', shape: 'blob', boomDmg: 26, boomR: 82,
+    onHit: { type: 'poison', amt: 5, dur: 3 },
+  },
+  mage: {
+    name: '幽火法师', hp: 44, speed: 62, r: 16, dmg: 10, xp: 3, mat: 3, color: '#66d9ff',
+    kind: 'ranged', shape: 'box', keep: 300, shootCd: 2.4, projSpeed: 250, projDmg: 8, burst: 3, crit: 0.1,
+    onHit: { type: 'poison', amt: 4, dur: 2.5, chance: 0.6 },
+  },
 
   // —— 新增 ——
   charger: {
     name: '冲锋兽', hp: 34, speed: 96, r: 18, dmg: 12, xp: 2, mat: 2,
     color: '#ffb066', kind: 'charger', shape: 'tri',
     windup: 0.65, dashSpeed: 620, dashTime: 0.32, recover: 0.8,
+    onHit: { type: 'slow', amt: 0.38, dur: 1.8 },
   },
   splitter: {
     name: '分裂菌', hp: 46, speed: 68, r: 20, dmg: 10, xp: 3, mat: 2,
@@ -412,6 +426,7 @@ const ENEMIES = {
     name: '盾甲虫', hp: 74, speed: 52, r: 22, dmg: 12, xp: 3, mat: 3,
     color: '#8fd0ff', kind: 'chase', shape: 'box',
     shieldArc: 1.5, shieldReduce: 0.7,
+    aura: { type: 'slow', amt: 0.3, r: 96 },
   },
   summoner: {
     name: '孵卵者', hp: 96, speed: 44, r: 24, dmg: 8, xp: 6, mat: 5,
@@ -425,6 +440,7 @@ const ENEMIES = {
     color: '#ff5d6c', kind: 'boss', shape: 'box',
     crit: 0.28, critMult: 2.2, boss: true,
     slamCd: 4.2, slamCount: 12, slamSpeed: 210, slamDmg: 12,
+    onHit: { type: 'weak', amt: 0.35, dur: 4 },
   },
 };
 
@@ -658,6 +674,9 @@ function newState() {
     killer: null, dyingT: 0, runTime: 0, deathReview: false,
     banner: null, stageSelectIndex: 0, legacyPicks: 0, selTab: 0, tagIdx: 0, legacyMode: false,
     introHold: 0, lastEscaped: 0, lvFrom: 1, lvTo: 1, lvFx: 0, lvFxMax: 1.05, lvFxNew: false,
+    lvT: 0, lvTMax: 5, recIdx: 0, lvPicked: 0, lvTotal: 1,
+    hazards: [], weather: null, bolts: [], boltCd: 3,
+    mode: null, statue: null, ally: null,
   };
 }
 
@@ -700,6 +719,8 @@ function makePlayer() {
     dashT: 0, dashCd: 0, dashDir: { x: 1, y: 0 },
     stickAim: null,
     shield: 0, shieldHold: 0,
+    // 负面状态：减速 / 中毒 / 虚弱（受伤增加）
+    debuffs: { slow: 0, slowT: 0, poison: 0, poisonT: 0, weak: 0, weakT: 0, poisonAcc: 0 },
     weapons: [], slots: 3,
     stats: {
       maxHp: 100, speed: CFG.player.speed, damage: 1, atkSpeed: 1,
@@ -913,6 +934,12 @@ function fireBullet(def, a, mult, s) {
 // ============ 15. 伤害结算 ============
 function damageEnemy(e, base, dirx, diry, knock) {
   if (e.dead) return;
+  // 登场展示期：无敌，但会显示"展示中"，让玩家先观察它怎么打
+  if (e.showT > 0) {
+    if (Math.random() < 0.25) addText(e.x + rnd(-8, 8), e.y - e.r - 6, '展示中', '#8fb3d9', 11);
+    burst(e.x, e.y, '#8fb3d9', 1, 60, 2);
+    return;
+  }
   const p = player;
   const crit = Math.random() < p.stats.crit;
   let dmg = Math.max(1, base * p.stats.damage * (crit ? p.stats.critMult : 1));
@@ -945,11 +972,20 @@ function damageEnemy(e, base, dirx, diry, knock) {
   if (e.hp <= 0) killEnemy(e);
 }
 
-// 敌人打人：走暴击判定（大块头 / BOSS 会暴击）
+// 敌人打人：走暴击判定，命中后附加该怪的负面状态
 function enemyAttack(e, amount) {
+  const def = ENEMIES[e.type] || {};
   const crit = e.crit ? Math.random() < e.crit : false;
   damagePlayer(amount * (crit ? (e.critMult || 2) : 1), crit, e.type);
+  const oh = def.onHit;
+  if (oh && (!oh.chance || Math.random() < oh.chance)) {
+    applyDebuff(oh.type, oh.amt, oh.dur);
+    addText(player.x, player.y - 44, debuffName(oh.type), debuffColor(oh.type), 13);
+  }
 }
+
+function debuffName(t) { return t === 'slow' ? '减速' : t === 'poison' ? '中毒' : '虚弱'; }
+function debuffColor(t) { return t === 'slow' ? '#9fe8ff' : t === 'poison' ? '#9be36a' : '#c58cff'; }
 
 function killEnemy(e) {
   if (e.dead) return;
@@ -1008,6 +1044,8 @@ function damagePlayer(amount, isCrit, src) {
   }
 
   let dmg = Math.max(1, amount - p.stats.armor);
+  // 虚弱：受到的伤害增加
+  if (p.debuffs && p.debuffs.weakT > 0) dmg *= (1 + p.debuffs.weak);
 
   // 护盾先吃伤害（注意：受击不刷新护盾保持时间，否则护盾就是无敌）
   if (p.shield > 0) {
@@ -1118,6 +1156,7 @@ function spawnEnemy(forceType, atX, atY) {
     summonType: def.summonType || null, summonCount: def.summonCount || 0,
     summonCd: def.summonCd || 0, summonCd0: def.summonCd || 0,
     slam: def.boss ? 2.2 : 0,
+    showT: 0, showMax: 0,
     dead: false,
   });
 }
@@ -1161,6 +1200,10 @@ function bossSlam(e) {
   state.blasts.push({ x: e.x, y: e.y, r: 120, life: 0.4, max: 0.4 });
   state.shake = Math.max(state.shake, 6);
   SFX.boom();
+  if (dist(e.x, e.y, player.x, player.y) < 120 + player.r) {
+    applyDebuff('slow', 0.35, 1.6);
+    if (ENEMIES.boss.onHit) applyDebuff('weak', 0.35, 3);
+  }
 }
 
 function enemyShoot(e) {
@@ -1176,6 +1219,7 @@ function enemyShoot(e) {
       r: 3.8, dmg: def.projDmg || 8, pierce: 0, hits: [], life: 2.8,
       color: e.color, friendly: false, len: 0, kind: 'bullet', a, src: e.type,
       crit: Math.random() < (def.crit || 0),
+      debuff: def.onHit && (!def.onHit.chance || Math.random() < def.onHit.chance) ? def.onHit : null,
     });
   }
   SFX.shoot();
@@ -1189,7 +1233,15 @@ function explode(e) {
   burst(e.x, e.y, '#ff7043', 24, 320, 4.6);
   state.shake = Math.max(state.shake, 8);
   SFX.boom();
-  if (dist(e.x, e.y, player.x, player.y) < R + player.r) enemyAttack(e, def.boomDmg || 26);
+  if (dist(e.x, e.y, player.x, player.y) < R + player.r) {
+    enemyAttack(e, def.boomDmg || 26);
+    if (def.onHit) {
+      applyDebuff(def.onHit.type, def.onHit.amt, def.onHit.dur);
+      addText(player.x, player.y - 44, debuffName(def.onHit.type), debuffColor(def.onHit.type), 13);
+    }
+  }
+  // 展示中的自爆菌只演示爆炸，不死
+  if (e.showT > 0) { e.fuse = 0; return; }
   killEnemy(e);
 }
 
@@ -1197,6 +1249,13 @@ function updateEnemies(dt) {
   const p = player;
   for (const e of state.enemies) {
     if (e.dead) continue;
+    if (e.showT > 0) {
+      e.showT -= dt;
+      if (e.showT <= 0) {
+        addText(e.x, e.y - e.r - 18, '演示结束', '#8fb3d9', 13);
+        e.dead = false;
+      }
+    }
     e.flash = Math.max(0, e.flash - dt);
     e.wob += dt * 6;
     const dx = p.x - e.x, dy = p.y - e.y;
@@ -1270,6 +1329,11 @@ function updateEnemies(dt) {
       enemyAttack(e, e.dmg);
       e.x -= ux * 24; e.y -= uy * 24;
     }
+
+    // 光环类怪：待在附近就一直给你上状态（盾甲虫的减速圈）
+    if (e.aura && d < e.aura.r + p.r) {
+      applyDebuff(e.aura.type, e.aura.amt, 0.3);
+    }
   }
 
   // 简单分离，避免完全重叠
@@ -1317,6 +1381,10 @@ function updateBullets(dt) {
       if (dist2(b.x, b.y, p.x, p.y) < rr * rr) {
         b.dead = true;
         damagePlayer(b.dmg, b.crit, b.src);
+        if (b.debuff) {
+          applyDebuff(b.debuff.type, b.debuff.amt, b.debuff.dur);
+          addText(p.x, p.y - 44, debuffName(b.debuff.type), debuffColor(b.debuff.type), 13);
+        }
       }
     }
   }
@@ -1358,7 +1426,287 @@ function updatePickups(dt) {
   state.pickups = state.pickups.filter(k => !k.dead);
 }
 
+// ============ 18.5 天气与地形（给主角制造"走位不舒服"的东西） ============
+const WEATHER = {
+  clear: { id: 'clear', name: '晴天', color: '#ffe066', desc: '全场缓慢回血', regen: 1.2, hazard: null },
+  snow: { id: 'snow', name: '暴风雪', color: '#9fe8ff', desc: '移动速度 -18%', moveMul: 0.82, hazard: 'ice' },
+  storm: { id: 'storm', name: '雷雨', color: '#8fb3ff', desc: '随机落雷，移速 -8%', moveMul: 0.92, hazard: 'puddle' },
+  lava: { id: 'lava', name: '熔岩', color: '#ff7a45', desc: '地面有岩浆，踩上去持续掉血', hazard: 'lava' },
+  toxic: { id: 'toxic', name: '毒雾', color: '#9be36a', desc: '毒池会中毒并减速', hazard: 'toxic' },
+};
+
+const HAZARD_DEF = {
+  lava: { r: 74, color: '#ff7a45', dmg: 9, slow: 0, poison: 0 },
+  toxic: { r: 80, color: '#9be36a', dmg: 2, slow: 0.25, poison: 3.5 },
+  ice: { r: 92, color: '#9fe8ff', dmg: 0, slow: 0.45, poison: 0 },
+  puddle: { r: 70, color: '#8fb3ff', dmg: 0, slow: 0.3, poison: 0 },
+};
+
+function spawnWeather() {
+  const ids = Object.keys(WEATHER);
+  // 前期以晴天为主，后面越来越脏
+  let id = 'clear';
+  const r = Math.random();
+  if (state.wave >= 4 && r < 0.75) id = pick(['lava', 'toxic', 'snow', 'storm']);
+  else if (r < 0.35) id = 'clear';
+  state.weather = WEATHER[id];
+  state.hazards = [];
+
+  const def = WEATHER[id].hazard ? HAZARD_DEF[WEATHER[id].hazard] : null;
+  if (def) {
+    const n = state.wave >= 7 ? 5 : 3;
+    for (let i = 0; i < n; i++) {
+      state.hazards.push({
+        type: WEATHER[id].hazard,
+        x: rnd(140, W - 140), y: rnd(140, H - 140),
+        r: def.r * rnd(0.8, 1.2),
+        seed: rnd(0, TAU),
+        life: 999,
+      });
+    }
+  }
+  state.bolts = [];
+  state.boltCd = 3.2;
+  // 天气只写在 HUD 左上角，不再弹居中提示（会和"新怪登场"横幅打架）
+}
+
+function updateHazards(dt) {
+  const p = player;
+  // 雷雨：定期在主角附近落雷（先有预警圈）
+  if (state.weather && state.weather.id === 'storm') {
+    state.boltCd -= dt;
+    if (state.boltCd <= 0) {
+      state.boltCd = rnd(2.6, 4.2);
+      const a = rnd(0, TAU), d = rnd(80, 260);
+      state.bolts.push({
+        x: clamp(p.x + Math.cos(a) * d, 60, W - 60),
+        y: clamp(p.y + Math.sin(a) * d, 60, H - 60),
+        t: 1.0, r: 78,
+      });
+    }
+  }
+  for (const b of state.bolts || []) {
+    b.t -= dt;
+    if (b.t <= 0 && !b.hit) {
+      b.hit = true;
+      state.blasts.push({ x: b.x, y: b.y, r: b.r, life: 0.35, max: 0.35 });
+      burst(b.x, b.y, '#8fb3ff', 18, 300, 4);
+      state.shake = Math.max(state.shake, 7);
+      SFX.boom();
+      if (dist(b.x, b.y, p.x, p.y) < b.r + p.r) {
+        damagePlayer(14, false, 'storm');
+        applyDebuff('slow', 0.3, 1.2);
+      }
+    }
+  }
+  state.bolts = (state.bolts || []).filter(b => b.t > -0.3);
+}
+
+// 站在地形里会怎样
+function applyHazards(dt, p) {
+  if (!state.hazards || !state.hazards.length) return;
+  for (const h of state.hazards) {
+    const def = HAZARD_DEF[h.type];
+    if (!def) continue;
+    if (dist(h.x, h.y, p.x, p.y) > h.r * 0.92) continue;
+    if (def.dmg > 0) {
+      h.tick = (h.tick || 0) + dt;
+      if (h.tick > 0.5) {
+        h.tick = 0;
+        // 地形伤害不吃无敌帧，但也不会瞬间打死人
+        p.hp -= def.dmg;
+        addText(p.x + rnd(-6, 6), p.y - 28, '-' + def.dmg, def.color, 12);
+        if (p.hp <= 0) {
+          p.hp = 0;
+          state.killer = { type: h.type, dmg: def.dmg, crit: false };
+          startDying();
+          return;
+        }
+      }
+    }
+    if (def.slow) applyDebuff('slow', def.slow, 0.35);
+    if (def.poison) applyDebuff('poison', def.poison, 1.6);
+  }
+}
+
+function drawHazards() {
+  if (!state.hazards) return;
+  for (const h of state.hazards) {
+    const def = HAZARD_DEF[h.type];
+    if (!def) continue;
+    const pulse = 1 + Math.sin(state.time * 2 + h.seed) * 0.04;
+    ctx.save();
+    ctx.globalAlpha = 0.20;
+    ctx.fillStyle = def.color;
+    ctx.beginPath(); ctx.arc(h.x, h.y, h.r * pulse, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 0.55;
+    ctx.strokeStyle = def.color;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([10, 8]);
+    ctx.beginPath(); ctx.arc(h.x, h.y, h.r * pulse, 0, TAU); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.globalAlpha = 0.35;
+    ctx.beginPath(); ctx.arc(h.x, h.y, h.r * 0.55, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+  // 落雷预警
+  for (const b of state.bolts || []) {
+    if (b.hit) continue;
+    const k = clamp(b.t, 0, 1);
+    ctx.save();
+    ctx.globalAlpha = 0.25 + 0.5 * (1 - k);
+    ctx.strokeStyle = '#8fb3ff';
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(b.x, b.y, b.r * (1.0 - k * 0.35), 0, TAU); ctx.stroke();
+    ctx.globalAlpha = 0.12;
+    ctx.fillStyle = '#8fb3ff';
+    ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+}
+
+// ============ 18.6 特殊波：守卫 / 友军 ============
+function updateMode(dt) {
+  // —— 守卫战：雕像被靠近的怪啃 ——
+  if (state.statue) {
+    const s = state.statue;
+    let dps = 0;
+    for (const e of state.enemies) {
+      if (e.dead || e.showT > 0) continue;
+      if (dist(e.x, e.y, s.x, s.y) < s.r + e.r + 22) {
+        dps += e.boss ? 40 : 12;
+      }
+    }
+    if (dps > 0) {
+      s.hp -= dps * dt;
+      s.hit = 0.12;
+      if (Math.random() < 0.4) burst(s.x + rnd(-10, 10), s.y + rnd(-10, 10), '#ffd166', 2, 80, 2);
+    }
+    s.hit = Math.max(0, s.hit - dt);
+    if (s.hp <= 0) {
+      s.hp = 0;
+      state.statue = null;
+      damagePlayer(player.stats.maxHp * 0.25, false, 'statue');
+      addText(W / 2, H / 2 - 40, '雕像被摧毁！', '#ff5d6c', 20);
+      state.shake = Math.max(state.shake, 14);
+      SFX.boom();
+    }
+  }
+
+  // —— 友军：跟着你打 ——
+  if (state.ally) {
+    const a = state.ally;
+    const targetX = player.x + Math.cos(state.time * 1.2) * 46;
+    const targetY = player.y + Math.sin(state.time * 1.2) * 46;
+    a.x = lerp(a.x, targetX, Math.min(1, dt * 4));
+    a.y = lerp(a.y, targetY, Math.min(1, dt * 4));
+    a.cd -= dt;
+    if (a.cd <= 0) {
+      const tgt = nearestEnemy(a.x, a.y, 520);
+      if (tgt) {
+        a.cd = 0.45;
+        const ang = angTo(a.x, a.y, tgt.x, tgt.y);
+        state.bullets.push({
+          x: a.x + Math.cos(ang) * 16, y: a.y + Math.sin(ang) * 16,
+          vx: Math.cos(ang) * 760, vy: Math.sin(ang) * 760,
+          r: 4, dmg: 14 * (player.stats.damage || 1), pierce: 0, hits: [],
+          life: 0.8, color: '#6ef3c5', friendly: true, len: 0, kind: 'bullet', a: ang,
+        });
+        SFX.shoot();
+      }
+    }
+  }
+}
+
+function drawModeObjects() {
+  // 雕像
+  if (state.statue) {
+    const s = state.statue;
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    const pulse = 0.5 + 0.5 * Math.abs(Math.sin(state.time * 2));
+    ctx.globalAlpha = 0.2 + 0.15 * pulse;
+    ctx.fillStyle = '#ffd166';
+    ctx.beginPath(); ctx.arc(0, 0, s.r + 18, 0, TAU); ctx.fill();
+    ctx.globalAlpha = 1;
+    const g = ctx.createRadialGradient(-6, -8, 3, 0, 0, s.r);
+    g.addColorStop(0, '#fff2c4');
+    g.addColorStop(1, s.hit > 0 ? '#ff8a8a' : '#c99a3c');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.ellipse(0, 0, s.r * 0.8, s.r, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(90,60,20,0.9)';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    // 眼睛
+    ctx.fillStyle = '#3a2508';
+    ctx.beginPath(); ctx.arc(-7, -6, 3, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(7, -6, 3, 0, TAU); ctx.fill();
+    // 血条
+    const bw = 76, bh = 6;
+    ctx.fillStyle = 'rgba(0,0,0,0.55)';
+    rr(-bw / 2, -s.r - 18, bw, bh, 3); ctx.fill();
+    ctx.fillStyle = '#ffd166';
+    rr(-bw / 2, -s.r - 18, Math.max(2, bw * clamp(s.hp / s.maxHp, 0, 1)), bh, 3); ctx.fill();
+    ctx.restore();
+    txt('守卫目标', s.x, s.y - s.r - 30, 11, 700, 'rgba(255,209,102,0.9)', 'center');
+  }
+
+  // 友军
+  if (state.ally) {
+    const a = state.ally;
+    ctx.save();
+    ctx.translate(a.x, a.y);
+    ctx.fillStyle = '#6ef3c5';
+    ctx.beginPath(); ctx.arc(0, 0, a.r, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(6,40,30,0.9)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = '#0b2a22';
+    ctx.beginPath(); ctx.arc(-4, -3, 2.2, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(4, -3, 2.2, 0, TAU); ctx.fill();
+    ctx.restore();
+    txt('友军', a.x, a.y - a.r - 12, 10, 700, 'rgba(110,243,197,0.85)', 'center');
+  }
+}
+
 // ============ 19. 玩家更新 ============
+// 负面状态：much 只是强度，dur 是持续秒数，同一类型取更强的那个
+function applyDebuff(type, amount, dur) {
+  const p = player;
+  if (!p || !p.debuffs) return;
+  const key = type === 'slow' ? 'slow' : type === 'poison' ? 'poison' : 'weak';
+  const tKey = key + 'T';
+  p.debuffs[key] = Math.max(p.debuffs[key] * (p.debuffs[tKey] > 0 ? 1 : 0), amount);
+  p.debuffs[tKey] = Math.max(p.debuffs[tKey], dur);
+  if (type === 'poison') p.debuffs.poison = Math.max(p.debuffs.poison, amount);
+}
+
+function tickDebuffs(dt, p) {
+  const d = p.debuffs;
+  if (!d) return;
+  for (const k of ['slow', 'poison', 'weak']) {
+    if (d[k + 'T'] > 0) {
+      d[k + 'T'] -= dt;
+      if (d[k + 'T'] <= 0) { d[k] = 0; }
+    }
+  }
+  // 中毒：按秒掉血，不吃护甲不吃无敌帧
+  if (d.poisonT > 0 && d.poison > 0) {
+    p.hp -= d.poison * dt;
+    d.poisonAcc = (d.poisonAcc || 0) + dt;
+    if (d.poisonAcc > 0.7) {
+      d.poisonAcc = 0;
+      addText(p.x + rnd(-8, 8), p.y - 26, '中毒', '#9be36a', 12);
+      burst(p.x, p.y, '#9be36a', 2, 60, 2);
+    }
+    if (p.hp <= 0) {
+      p.hp = 0;
+      state.killer = { type: 'poison', dmg: 0, crit: false };
+      startDying();
+    }
+  }
+}
+
 function tryDash() {
   const p = player;
   if (!p || state.phase !== 'playing' || p.dashCd > 0) return;
@@ -1367,6 +1715,14 @@ function tryDash() {
   p.dashDir = { x: p.lastMove.x, y: p.lastMove.y };
   p.invuln = Math.max(p.invuln, CFG.player.dashTime + 0.1);
   SFX.pickup();
+}
+
+// 移动速度的总倍率：负面减速 + 天气影响
+function moveMul(p) {
+  let m = 1;
+  if (p.debuffs && p.debuffs.slowT > 0) m *= (1 - clamp(p.debuffs.slow, 0, 0.75));
+  if (state.weather && state.weather.moveMul) m *= state.weather.moveMul;
+  return m;
 }
 
 function updatePlayer(dt) {
@@ -1383,7 +1739,7 @@ function updatePlayer(dt) {
     let dx = (tx - p.x) * k;
     let dy = (ty - p.y) * k;
     // 限制：鼠标模式最多跑到移速的 speedMul 倍，不能瞬移，保留走位压力
-    const maxStep = p.stats.speed * (CFG.mouse.speedMul || 1.9) * (p.dashT > 0 ? CFG.player.dashMul : 1) * dt;
+    const maxStep = p.stats.speed * (CFG.mouse.speedMul || 1.9) * moveMul(p) * (p.dashT > 0 ? CFG.player.dashMul : 1) * dt;
     const stepLen = Math.hypot(dx, dy);
     if (stepLen > maxStep && stepLen > 0.0001) {
       dx = dx / stepLen * maxStep;
@@ -1435,7 +1791,7 @@ function updatePlayer(dt) {
   if (len > 1) { mx /= len; my /= len; len = 1; }
   if (len > 0.15) { p.lastMove.x = mx; p.lastMove.y = my; p.face = Math.atan2(my, mx); }
 
-  let speed = p.stats.speed;
+  let speed = p.stats.speed * moveMul(p);
   if (p.dashT > 0) {
     p.dashT -= dt;
     speed = p.stats.speed * CFG.player.dashMul;
@@ -1454,7 +1810,12 @@ function finishPlayerTick(dt, p) {
     p.dashT -= dt;
     if (Math.random() < 0.8) burst(p.x, p.y, '#9fe8ff', 1, 40, 3);
   }
-  if (p.stats.regen > 0) p.hp = Math.min(p.stats.maxHp, p.hp + p.stats.regen * dt);
+  tickDebuffs(dt, p);
+  applyHazards(dt, p);
+
+  let regen = p.stats.regen;
+  if (state.weather && state.weather.regen) regen += state.weather.regen;
+  if (regen > 0) p.hp = Math.min(p.stats.maxHp, p.hp + regen * dt);
 
   // 护盾：保持时间过后开始衰减 —— 这就是"给盾加个时间"
   if (p.shield > 0) {
@@ -1482,6 +1843,38 @@ function startWave() {
   player.shieldHold = CFG.shield.hold;
   player.x = W / 2; player.y = H / 2;
   player.invuln = 1.0;
+  // 每波换天气 + 铺地形
+  spawnWeather();
+
+  // 特殊波：第 4 / 8 波来点不一样的
+  state.mode = null;
+  state.statue = null;
+  state.ally = null;
+  if (state.wave === 4 || state.wave === 8) {
+    const pickMode = state.wave === 4 ? (Math.random() < 0.5 ? 'guard' : 'ally')
+      : (Math.random() < 0.5 ? 'guard' : 'ally');
+    if (pickMode === 'guard') {
+      const hp = 260 * (1 + state.levelIndex * 0.7) * (1 + (state.wave - 4) * 0.25);
+      state.statue = { x: W / 2, y: H / 2, r: 34, hp, maxHp: hp, hit: 0 };
+      // 别让主角和雕像叠在中心
+      player.x = W / 2; player.y = H / 2 + 165;
+      state.mode = { id: 'guard', name: '守卫战', color: '#ffd166' };
+      state.banner = {
+        t: 3.0, max: 3.0, title: '特 殊 波', name: '守卫战',
+        color: '#ffd166',
+        tip: '中央的土豆雕像不能被怪啃掉：靠过去的怪会持续掉它的血',
+      };
+    } else {
+      state.ally = { x: player.x - 40, y: player.y, r: 15, cd: 0, hp: 1 };
+      state.mode = { id: 'ally', name: '友军支援', color: '#6ef3c5' };
+      state.banner = {
+        t: 3.0, max: 3.0, title: '特 殊 波', name: '友军支援',
+        color: '#6ef3c5',
+        tip: '来了个帮手，它会自动开火帮你清怪',
+      };
+    }
+    logEvent({ type: 'special-wave', mode: state.mode.id, wave: state.wave });
+  }
 
   // 本波新登场的怪物 → 只放 1 只，暂停刷怪让你先看清它怎么打
   const lvl = LEVELS[state.levelIndex];
@@ -1499,6 +1892,9 @@ function startWave() {
     };
     spawnEnemy(first.type);
     state.introHold = CFG.introHold;
+    // 展示中的怪不会被打死：先让你看清它怎么出手
+    const last = state.enemies[state.enemies.length - 1];
+    if (last) { last.showT = CFG.introHold + 1.4; last.showMax = last.showT; }
     logEvent({ type: 'enemy-intro', enemy: first.type, wave: state.wave });
   }
 
@@ -1703,12 +2099,53 @@ function rollUpgrades(n) {
   while (out.length < n && pool.length) out.push(pool.splice((Math.random() * pool.length) | 0, 1)[0]);
   return out;
 }
+// 给每个升级打个分，用来做"推荐"
+function scoreUpgrade(u) {
+  const p = player;
+  const hpPct = p.hp / p.stats.maxHp;
+  const missingWeapons = p.slots - p.weapons.length;
+  const lowDmg = p.stats.damage < 1.6;
+  let s = 10;
+  switch (u.id) {
+    case 'u_dmg': s += lowDmg ? 8 : 4; break;
+    case 'u_atk': s += 5; break;
+    case 'u_hp': s += hpPct < 0.55 ? 9 : 3; break;
+    case 'u_heal': s += hpPct < 0.45 ? 12 : 0; break;
+    case 'u_weapon': s += missingWeapons > 0 ? 11 : 5; break;
+    case 'u_slot': s += missingWeapons === 0 && p.slots < 6 ? 10 : 2; break;
+    case 'u_regen': s += hpPct < 0.6 ? 6 : 3; break;
+    case 'u_armor': s += 4; break;
+    case 'u_crit': s += 3; break;
+    case 'u_critdmg': s += 2; break;
+    case 'u_lifesteal': s += p.stats.lifesteal < 0.05 ? 5 : 1; break;
+    case 'u_dodge': s += 3; break;
+    case 'u_shield': s += 4; break;
+    case 'u_spd': s += 3; break;
+    case 'u_pick': s += 2; break;
+    case 'u_luck': s += 2; break;
+    case 'u_xp': s += 3; break;
+    case 'u_mat': s += 3; break;
+  }
+  return s;
+}
+
 function openLevelUp() {
   if (state.pendingLevelUps <= 0) { resumeAfterOverlay(); return; }
   state.phase = 'levelup';
   state.offer = rollUpgrades(3);
   state.hoverCard = -1;
   state.sel = 0;
+  // 推荐 + 5 秒倒计时（不选就自动拿推荐）
+  let best = 0, bestScore = -1;
+  state.offer.forEach((u, i) => {
+    const s = scoreUpgrade(u);
+    u._score = s;
+    if (s > bestScore) { bestScore = s; best = i; }
+  });
+  state.recIdx = best;
+  state.lvT = CFG.levelupAutoPick;
+  state.lvTMax = CFG.levelupAutoPick;
+  state.lvTotal = state.pendingLevelUps + (state.lvPicked || 0);
 }
 function chooseUpgrade(i) {
   const up = state.offer[i];
@@ -1718,6 +2155,7 @@ function chooseUpgrade(i) {
   SFX.levelup();
   burst(player.x, player.y, '#ffe066', 14, 200, 3);
   logEvent({ type: 'upgrade-pick', id: up.id, charLevel: state.level, legacy: !!state.legacyMode });
+  state.lvPicked = (state.lvPicked || 0) + 1;
   state.pendingLevelUps = Math.max(0, state.pendingLevelUps - 1);
   if (state.pendingLevelUps > 0) openLevelUp();
   else resumeAfterOverlay();
@@ -1911,6 +2349,8 @@ function update(dt) {
     updateEnemies(dt);
     updateBullets(dt);
     updatePickups(dt);
+    updateHazards(dt);
+    updateMode(dt);
     if (state.phase === 'playing' && state.waveTime >= state.waveDuration) endWave();
     // 升级：先让主角蓄力发光，再弹选择面板
     if (state.phase === 'playing' && state.lvFxNew) {
@@ -1927,6 +2367,14 @@ function update(dt) {
   } else if (state.phase === 'charging') {
     state.chargeT -= dt;
     if (state.chargeT <= 0) openLevelUp();
+  }
+  // 升级界面：不点选就倒计时自动拿推荐
+  if (state.phase === 'levelup') {
+    state.lvT -= dt;
+    if (state.lvT <= 0) {
+      addText(W / 2, 236, '超时，自动选择推荐', '#ffd166', 15);
+      chooseUpgrade(state.recIdx || 0);
+    }
   }
   if (state.lvFx > 0) state.lvFx -= dt;
   updateParticles(dt);
@@ -2139,8 +2587,22 @@ function drawEnemies() {
       ctx.restore();
     }
 
+    // 登场展示：金色虚线圈 + 提示，正常血条不显示
+    if (e.showT > 0) {
+      const pulse = 0.5 + 0.4 * Math.abs(Math.sin(state.time * 7));
+      ctx.save();
+      ctx.globalAlpha = pulse;
+      ctx.strokeStyle = '#ffd166';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([7, 6]);
+      ctx.beginPath(); ctx.arc(0, 0, e.r + 14, 0, TAU); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+      txt('展示中', 0, -e.r - 22, 11, 800, 'rgba(255,209,102,0.9)', 'center');
+    }
+
     // 血条：掉血才显示，很细
-    if (e.hp < e.maxHp) {
+    if (e.hp < e.maxHp && !(e.showT > 0)) {
       const bw = e.r * 1.8, bh = 3;
       ctx.fillStyle = 'rgba(0,0,0,0.5)';
       ctx.fillRect(-bw / 2, -e.r - 10, bw, bh);
@@ -2451,7 +2913,7 @@ function drawWeaponGlyph(key, cx, cy, s, color) {
 // ============ 25.8 触屏控件 + 操作方式切换 ============
 const SCHEME_Y = 596;
 const SCHEME_Y_TITLE = 420;
-const SCHEME_Y_PAUSE = 520;
+const SCHEME_Y_PAUSE = 556;
 
 function schemeRects(y) {
   const n = SCHEMES.length, w = 152, gap = 12, h = 46;
@@ -2571,6 +3033,33 @@ function drawHUD() {
   ctx.fillStyle = g;
   rr(bx, by, Math.max(3, bw * prog), 8, 4); ctx.fill();
   txt('倒计时 ' + Math.ceil(remain) + 's', bx + bw + 12, by + 4, 12, 700, 'rgba(190,215,240,0.85)');
+
+  // 天气
+  if (state.weather && state.weather.id !== 'clear') {
+    txt('天气 ' + state.weather.name + '　' + state.weather.desc, 26, 106, 12, 700, rgbaHex(state.weather.color, 0.95));
+  } else if (state.weather) {
+    txt('天气 ' + state.weather.name + '　' + state.weather.desc, 26, 106, 12, 600, 'rgba(255,224,102,0.6)');
+  }
+
+  // 负面状态
+  const db = p.debuffs || {};
+  let dx0 = 26, dy0 = H - 96;
+  const chips = [];
+  if (db.slowT > 0) chips.push(['减速', '#9fe8ff', db.slowT]);
+  if (db.poisonT > 0) chips.push(['中毒', '#9be36a', db.poisonT]);
+  if (db.weakT > 0) chips.push(['虚弱', '#c58cff', db.weakT]);
+  for (const c of chips) {
+    const w = 62;
+    ctx.save();
+    ctx.fillStyle = rgbaHex(c[1], 0.18);
+    rr(dx0, dy0, w, 20, 6); ctx.fill();
+    ctx.strokeStyle = rgbaHex(c[1], 0.7);
+    ctx.lineWidth = 1;
+    rr(dx0, dy0, w, 20, 6); ctx.stroke();
+    ctx.restore();
+    txt(c[0] + ' ' + c[2].toFixed(1), dx0 + w / 2, dy0 + 10, 10.5, 700, c[1], 'center');
+    dx0 += w + 6;
+  }
 
   // —— 顶部正中：经验条（按反馈移到中间，最显眼）——
   const xw = 420, xx = (W - xw) / 2, xy = 26;
@@ -2734,6 +3223,21 @@ function drawCard(r, item, hovered, idx, opts) {
   rr(x + w / 2 - 46, y - 2, 92, 20, 6); ctx.fill();
   txt(theme === 'upgrade' ? '免费 · 升级' : '商店 · 购买', x + w / 2, y + 8, 10.5, 800, '#06121c', 'center');
 
+  // 推荐标记
+  if (opts.recommend) {
+    const pulse = 0.75 + 0.25 * Math.abs(Math.sin(state.time * 5));
+    ctx.save();
+    ctx.shadowColor = '#ffd166';
+    ctx.shadowBlur = 18 * pulse;
+    ctx.strokeStyle = rgbaHex('#ffd166', 0.95);
+    ctx.lineWidth = 3;
+    rr(x, y, w, h, 16); ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = '#ffd166';
+    rr(x + w - 74, y + 8, 66, 20, 6); ctx.fill();
+    txt('★ 推荐', x + w - 41, y + 18, 11, 800, '#06121c', 'center');
+  }
+
   if (dimmed) ctx.globalAlpha = 0.4;
   const iy = y + h * 0.32, ny = y + h * 0.53, dy = y + h * 0.70;
 
@@ -2799,7 +3303,7 @@ function drawTitle() {
   ctx.restore();
 
   txt('SPUD BRAWL', W / 2, 132, 66, 800, '#eaf4ff', 'center');
-  txt('土豆兄弟风格 · 割草生存原型 v0.8', W / 2, 182, 18, 600, 'rgba(150,190,230,0.9)', 'center');
+  txt('土豆兄弟风格 · 割草生存原型 v0.9', W / 2, 182, 18, 600, 'rgba(150,190,230,0.9)', 'center');
 
   const lines = [
     '武器自动开火　·　每关 10 波，第 10 波有 BOSS',
@@ -2916,20 +3420,43 @@ function drawStageSelect() {
 function drawLevelUpScreen() {
   dimBackdrop();
   const legacy = !!state.legacyMode;
-  txt(legacy ? '遗 产 强 化' : '升 级 !', W / 2, 100, 44, 800, '#ffe066', 'center');
-  txt((legacy ? '继承上一关的战力　' : '') + 'Lv.' + state.level +
-    '　选择一项强化　（金色卡 = 免费获得）', W / 2, 150, 17, 600, 'rgba(190,215,240,0.9)', 'center');
+  txt(legacy ? '遗 产 强 化' : '升 级 !', W / 2, 88, 42, 800, '#ffe066', 'center');
+
+  const total = state.lvTotal || 1;
+  const done = Math.max(0, total - (state.pendingLevelUps || 1));
+  txt((legacy ? '继承上一关的战力　·　' : '') +
+    '免费强化　Lv.' + state.level +
+    (total > 1 ? '　·　第 ' + (done + 1) + ' / ' + total + ' 次' : ''),
+    W / 2, 136, 16, 600, 'rgba(190,215,240,0.92)', 'center');
+  txt('不需要花 ◆，点一下就拿走　·　不点会倒计时自动拿「推荐」',
+    W / 2, 160, 12, 500, 'rgba(150,180,210,0.65)', 'center');
 
   const rects = cardRects(state.offer.length);
   const padSel = PAD.connected ? (state.sel || 0) : -1;
   state.offer.forEach((it, i) => {
-    drawCard(rects[i], it, inRect(rects[i], mouse.x, mouse.y) || i === padSel, i, { theme: 'upgrade' });
+    drawCard(rects[i], it, inRect(rects[i], mouse.x, mouse.y) || i === padSel, i, {
+      theme: 'upgrade',
+      recommend: i === state.recIdx,
+    });
   });
 
-  txt('按 1 / 2 / 3 或点击卡片　·　手柄 ←→ 选　A 确认', W / 2, 574, 14, 600, 'rgba(150,180,210,0.75)', 'center');
-  if (state.pendingLevelUps > 1) {
-    txt('还有 ' + (state.pendingLevelUps - 1) + ' 次待选', W / 2, 600, 13, 600, 'rgba(150,180,210,0.55)', 'center');
-  }
+  // 倒计时环
+  const k = clamp(state.lvT / (state.lvTMax || 5), 0, 1);
+  const cx = W / 2, cy = 560, r = 26;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+  ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, TAU); ctx.stroke();
+  ctx.strokeStyle = k > 0.35 ? '#ffd166' : '#ff8a8a';
+  ctx.lineWidth = 5;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + TAU * k);
+  ctx.stroke();
+  ctx.restore();
+  txt(Math.max(1, Math.ceil(state.lvT)) + '', cx, cy, 18, 800, '#ffe066', 'center');
+
+  txt('按 1 / 2 / 3 或点击卡片　·　手柄 ←→ 选　A 确认', W / 2, 612, 13, 600, 'rgba(150,180,210,0.7)', 'center');
 }
 
 function drawShopScreen() {
@@ -2991,11 +3518,23 @@ function drawPauseScreen() {
     txt(r[2], x0 + 480, y, 13, 600, 'rgba(110,243,197,0.95)');
   });
 
-  txt('Esc / Start 继续', W / 2, 470, 14, 600, 'rgba(180,205,230,0.8)', 'center');
+  txt('Esc / Start 继续', W / 2, 448, 14, 600, 'rgba(180,205,230,0.8)', 'center');
+
+  // 日志：导出给作者用
+  let logCount = 0;
+  try { logCount = (JSON.parse(localStorage.getItem('spud_logs') || '[]')).length; } catch (e) { }
+  const el = btnExportLogs(), cl = btnClearLogs();
+  drawButton(el, '导出反馈 (' + logCount + ')', true, inRect(el, mouse.x, mouse.y), '');
+  drawButton(cl, '清空本地反馈', logCount > 0, inRect(cl, mouse.x, mouse.y), '');
+  txt('把对局日志导出成文件发回给作者，就能参与调参', W / 2, 514, 11.5, 500, 'rgba(150,180,210,0.6)', 'center');
+
   drawSchemeRow(SCHEME_Y_PAUSE, '操作方式（点一下切换）');
-  txt(schemeHint(), W / 2, 600, 12, 600, 'rgba(150,190,225,0.7)', 'center');
-  txt(padLabel(), W / 2, 630, 12, 600, PAD.connected ? 'rgba(110,243,197,0.8)' : 'rgba(255,190,120,0.6)', 'center');
+  txt(schemeHint(), W / 2, 628, 12, 600, 'rgba(150,190,225,0.7)', 'center');
+  txt(padLabel(), W / 2, 654, 11.5, 600, PAD.connected ? 'rgba(110,243,197,0.8)' : 'rgba(255,190,120,0.55)', 'center');
 }
+
+function btnExportLogs() { return { x: W / 2 - 250, y: 466, w: 230, h: 34 }; }
+function btnClearLogs() { return { x: W / 2 + 20, y: 466, w: 230, h: 34 }; }
 
 // ============ 27.5 死亡演出 + 战绩复盘 ============
 const DEATH_RATINGS = ['憋屈', '冤枉', '一般', '值了', '死得其所'];
@@ -3172,6 +3711,8 @@ function render() {
   drawArena();
   const showField = state.phase !== 'title' && state.phase !== 'stageselect';
   if (showField) {
+    drawHazards();
+    drawModeObjects();
     drawPickups();
     drawEnemies();
     drawBlasts();
@@ -3653,6 +4194,33 @@ function drawPadTab() {
     W / 2, 640, 11.5, 600, 'rgba(150,180,210,0.55)', 'center');
 }
 
+// 玩家把本地日志导出成一个文件，发给作者（下载版没有本地服务端时用这个）
+function exportLogs() {
+  let arr = [];
+  try { arr = JSON.parse(localStorage.getItem('spud_logs') || '[]'); } catch (e) { }
+  if (!arr.length) {
+    addText(W / 2, H / 2, '本地还没有日志记录', '#ff9f68', 16);
+    return;
+  }
+  const lines = arr.map(o => JSON.stringify(o)).join('\n');
+  const blob = new Blob([lines], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'spud-feedback-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.jsonl';
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1000);
+  addText(W / 2, H / 2, '已导出 ' + arr.length + ' 条日志', '#6ef3c5', 16);
+  SFX.pickup();
+}
+
+function clearLogs() {
+  try { localStorage.setItem('spud_logs', '[]'); } catch (e) { }
+  addText(W / 2, H / 2, '本地日志已清空', '#ff9f68', 15);
+  SFX.deny();
+}
+
 // ============ 28.6 日志采集 ============
 const LOG = { endpoint: '/feedback', enabled: true, pending: 0, count: 0, lastOk: 0, lastFail: 0 };
 
@@ -4030,6 +4598,8 @@ function onPointerDown() {
   }
 
   if (ph === 'paused') {
+    if (inRect(btnExportLogs(), mx, my)) { exportLogs(); return; }
+    if (inRect(btnClearLogs(), mx, my)) { clearLogs(); return; }
     if (hitSchemeRow(SCHEME_Y_PAUSE)) return;
     togglePause();
     return;
@@ -4136,6 +4706,7 @@ function loop(t) {
   }
   padPoll();
   update(dt);
+  applyCursorMode();
   if (state.phase === 'dying' && !QS.has('freeze')) {
     state.dyingT -= realDt;
     if (state.dyingT <= 0) finishDying();
@@ -4212,6 +4783,36 @@ if (QS.has('auto')) {
     update(1 / 60);
   }
   const sc = QS.get('screen');
+  // 自检：强制某种天气 + 铺地形
+  const wxq = QS.get('wx');
+  if (wxq && WEATHER[wxq]) {
+    state.weather = WEATHER[wxq];
+    state.hazards = [];
+    const hz = WEATHER[wxq].hazard;
+    if (hz && HAZARD_DEF[hz]) {
+      for (let i = 0; i < 4; i++) {
+        state.hazards.push({
+          type: hz, x: rnd(220, W - 220), y: rnd(200, H - 200),
+          r: HAZARD_DEF[hz].r, seed: rnd(0, TAU), life: 999,
+        });
+      }
+    }
+  }
+  // 自检：强制某种特殊波
+  const mq = QS.get('mode');
+  if (mq === 'guard' || mq === 'ally') {
+    state.wave = 4; startWave();
+    state.mode = null; state.statue = null; state.ally = null;
+    if (mq === 'guard') {
+      const hp = 600;
+      state.statue = { x: W / 2, y: H / 2, r: 34, hp, maxHp: hp, hit: 0 };
+      player.x = W / 2; player.y = H / 2 + 165;
+      state.banner = { t: 3, max: 3, title: '特 殊 波', name: '守卫战', color: '#ffd166', tip: '中央的土豆雕像不能被啃掉' };
+    } else {
+      state.ally = { x: player.x - 60, y: player.y, r: 15, cd: 0, hp: 1 };
+      state.banner = { t: 3, max: 3, title: '特 殊 波', name: '友军支援', color: '#6ef3c5', tip: '来了个帮手，它会自动开火' };
+    }
+  }
   if (sc === 'shop') { state.materials = 260; openShop(); }
   else if (sc === 'levelup') { state.pendingLevelUps = 1; openLevelUp(); }
   else if (sc === 'review') {
