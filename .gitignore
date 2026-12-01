@@ -1,0 +1,17 @@
+# --- 运行时产物 ---
+logs/
+node_modules/
+
+# --- 自检截图 / 打包产物（体积大，不进仓库）---
+.dsh-pilot/
+.shots/
+shots/
+dist/
+
+# --- 本机工具脚本 ---
+tools/
+
+# --- 系统垃圾 ---
+Thumbs.db
+desktop.ini
+.DS_Store
