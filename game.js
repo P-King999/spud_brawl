@@ -155,8 +155,9 @@ window.addEventListener('deviceorientation', e => {
 
 // —— 触屏：左半屏摇杆，右半屏冲刺 ——
 function touchLayout() {
-  INPUT.dashBtn.x = W - 118;
-  INPUT.dashBtn.y = H - 118;
+  // 放高一点，别压住右下角的武器格
+  INPUT.dashBtn.x = W - 112;
+  INPUT.dashBtn.y = H - 196;
 }
 
 cv.addEventListener('touchstart', e => {
@@ -166,9 +167,13 @@ cv.addEventListener('touchstart', e => {
   if (state.phase === 'playing' && INPUT.scheme !== 'key' && INPUT.scheme !== 'mouse') {
     for (const t of e.changedTouches) {
       const p = canvasPos(t.clientX, t.clientY);
-      // 右下角冲刺按钮
+      // 右下角冲刺按钮（右半屏随便点也算冲刺，手指好按）
       if (Math.hypot(p.x - INPUT.dashBtn.x, p.y - INPUT.dashBtn.y) < INPUT.dashBtn.r + 16) {
         INPUT.dashBtn.down = true; INPUT.dashBtn.id = t.identifier;
+        tryDash();
+        continue;
+      }
+      if (p.x > W * 0.58) {          // 右半屏：冲刺
         tryDash();
         continue;
       }
