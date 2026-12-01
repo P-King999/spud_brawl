@@ -1375,18 +1375,26 @@ function updatePlayer(dt) {
   p.dashCd = Math.max(0, p.dashCd - dt);
   p.invuln = Math.max(0, p.invuln - dt);
 
-  // —— 鼠标跟随：光标就是主角目标点（带极短平滑，避免抖）——
+  // —— 鼠标跟随：光标就是主角目标点（跟手，但有速度上限）——
   if (INPUT.scheme === 'mouse' && !INPUT.isTouch && mouse.x > -500) {
     const tx = clamp(mouse.x, p.r + 8, W - p.r - 8);
     const ty = clamp(mouse.y, p.r + 8, H - p.r - 8);
-    const k = 1 - Math.exp(-dt * (CFG.mouse.follow || 30));
-    const nx = lerp(p.x, tx, k);
-    const ny = lerp(p.y, ty, k);
-    const dx = nx - p.x, dy = ny - p.y;
-    p.x = nx; p.y = ny;
-    const d = Math.hypot(dx, dy);
-    if (d > 0.01) {
-      p.lastMove.x = dx / d; p.lastMove.y = dy / d;
+    const k = 1 - Math.exp(-dt * (CFG.mouse.follow || 20));
+    let dx = (tx - p.x) * k;
+    let dy = (ty - p.y) * k;
+    // 限制：鼠标模式最多跑到移速的 speedMul 倍，不能瞬移，保留走位压力
+    const maxStep = p.stats.speed * (CFG.mouse.speedMul || 1.9) * (p.dashT > 0 ? CFG.player.dashMul : 1) * dt;
+    const stepLen = Math.hypot(dx, dy);
+    if (stepLen > maxStep && stepLen > 0.0001) {
+      dx = dx / stepLen * maxStep;
+      dy = dy / stepLen * maxStep;
+    }
+    p.x = clamp(p.x + dx, p.r + 8, W - p.r - 8);
+    p.y = clamp(p.y + dy, p.r + 8, H - p.r - 8);
+    if (stepLen > 0.01) {
+      p.lastMove.x = dx / (stepLen || 1); p.lastMove.y = dy / (stepLen || 1);
+      const l = Math.hypot(p.lastMove.x, p.lastMove.y) || 1;
+      p.lastMove.x /= l; p.lastMove.y /= l;
       p.face = Math.atan2(dy, dx);
     }
     finishPlayerTick(dt, p);
