@@ -25,6 +25,19 @@ function Die($text) {
     exit 1
 }
 
+# 需要联网的 git 操作：先按全局代理配置跑，代理挂了就自动直连重试
+function GitNet {
+    param([string[]]$GitArgs)
+    $out = @(& git @GitArgs 2>&1 | ForEach-Object { "$_" })
+    if ($LASTEXITCODE -eq 0) { return @{ Ok = $true; Out = $out } }
+    if (($out -join "`n") -match 'TLS|proxy|unable to access|Could not resolve|Failed to connect|Connection was reset') {
+        Note '走代理失败，改直连重试…'
+        $out = @(& git -c http.proxy= -c https.proxy= @GitArgs 2>&1 | ForEach-Object { "$_" })
+        return @{ Ok = ($LASTEXITCODE -eq 0); Out = $out }
+    }
+    return @{ Ok = $false; Out = $out }
+}
+
 # 定位仓库：脚本在仓库根目录就用脚本目录，否则用固定路径（方便复制到 PATH）
 $root = if ($PSScriptRoot -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot '.git'))) { $PSScriptRoot } else { $FallbackRoot }
 if (-not (Test-Path -LiteralPath (Join-Path $root '.git'))) { Die "这里不是 git 仓库：$root" }
@@ -49,9 +62,10 @@ else {
 
 # 2) 先和远端对齐，避免直推被拒
 Step "同步远端 $Remote/$Branch"
-git fetch --prune $Remote
-if ($LASTEXITCODE -ne 0) {
-    Die "拉取远端失败，检查网络/代理（git 现在走 $((git config --get http.proxy)) ）"
+$fetch = GitNet @('fetch', '--prune', $Remote)
+if (-not $fetch.Ok) {
+    $fetch.Out | Select-Object -Last 4 | ForEach-Object { Note $_ }
+    Die "拉取远端失败，代理和直连都不通（当前 http.proxy=$((git config --get http.proxy))）"
 }
 
 git rev-parse --verify --quiet "refs/remotes/$Remote/$Branch" | Out-Null
@@ -81,10 +95,10 @@ else {
 
 # 3) 推送
 Step "推送到 $Remote/$Branch"
-$out = & git push --set-upstream $Remote "HEAD:$Branch" 2>&1
-$code = $LASTEXITCODE
-$out | ForEach-Object { Note "$_" }
-if ($code -ne 0) {
+$push = GitNet @('push', '--set-upstream', $Remote, "HEAD:$Branch")
+$out = $push.Out
+$out | ForEach-Object { Note $_ }
+if (-not $push.Ok) {
     $text = ($out | Out-String)
     if ($text -match 'Authentication failed|could not read Username|terminal prompts disabled|Permission denied|wincredman') {
         Write-Host ''

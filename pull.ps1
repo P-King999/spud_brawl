@@ -21,6 +21,19 @@ function Die($text) {
     exit 1
 }
 
+# 需要联网的 git 操作：先按全局代理配置跑，代理挂了就自动直连重试
+function GitNet {
+    param([string[]]$GitArgs)
+    $out = @(& git @GitArgs 2>&1 | ForEach-Object { "$_" })
+    if ($LASTEXITCODE -eq 0) { return @{ Ok = $true; Out = $out } }
+    if (($out -join "`n") -match 'TLS|proxy|unable to access|Could not resolve|Failed to connect|Connection was reset') {
+        Note '走代理失败，改直连重试…'
+        $out = @(& git -c http.proxy= -c https.proxy= @GitArgs 2>&1 | ForEach-Object { "$_" })
+        return @{ Ok = ($LASTEXITCODE -eq 0); Out = $out }
+    }
+    return @{ Ok = $false; Out = $out }
+}
+
 $root = if ($PSScriptRoot -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot '.git'))) { $PSScriptRoot } else { $FallbackRoot }
 if (-not (Test-Path -LiteralPath (Join-Path $root '.git'))) { Die "这里不是 git 仓库：$root" }
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) { Die '没找到 git，请先安装 Git for Windows' }
@@ -40,8 +53,11 @@ $before = (git rev-parse HEAD).Trim()
 
 # 2) 拉取
 Step "拉取 $Remote/$Branch"
-git fetch --prune $Remote
-if ($LASTEXITCODE -ne 0) { Die '拉取远端失败，检查网络/代理' }
+$fetch = GitNet @('fetch', '--prune', $Remote)
+if (-not $fetch.Ok) {
+    $fetch.Out | Select-Object -Last 4 | ForEach-Object { Note $_ }
+    Die '拉取远端失败，代理和直连都不通'
+}
 
 git rev-parse --verify --quiet "refs/remotes/$Remote/$Branch" | Out-Null
 if ($LASTEXITCODE -ne 0) { Die "远端还没有 $Branch 分支，先跑一次上传（push.ps1）" }
@@ -49,12 +65,13 @@ if ($LASTEXITCODE -ne 0) { Die "远端还没有 $Branch 分支，先跑一次上
 $base = git merge-base HEAD "refs/remotes/$Remote/$Branch" 2>$null
 if (-not $base) {
     Note '本地与远端历史无关，按合并方式拉取'
-    git pull --allow-unrelated-histories --no-rebase $Remote $Branch
+    $pull = GitNet @('pull', '--allow-unrelated-histories', '--no-rebase', $Remote, $Branch)
 }
 else {
-    git pull --rebase $Remote $Branch
+    $pull = GitNet @('pull', '--rebase', $Remote, $Branch)
 }
-if ($LASTEXITCODE -ne 0) { Die '拉取失败或有冲突，git status 看具体文件后再处理' }
+$pull.Out | ForEach-Object { Note $_ }
+if (-not $pull.Ok) { Die '拉取失败或有冲突，git status 看具体文件后再处理' }
 
 # 3) 结果
 $after = (git rev-parse HEAD).Trim()

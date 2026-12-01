@@ -114,10 +114,19 @@ function setScheme(id) {
   INPUT.scheme = id;
   try { localStorage.setItem('spud_scheme', id); } catch (e) { }
   INPUT.joy.active = false; INPUT.joy.vx = 0; INPUT.joy.vy = 0;
-  // 鼠标跟随模式藏起系统光标，免得和主角重叠
-  if (cv) cv.classList.toggle('mouse-mode', id === 'mouse');
+  applyCursorMode();
   if (id === 'gyro') requestGyro();
   SFX.pickup();
+}
+
+// 只在战斗中隐藏光标；菜单里必须能看到鼠标，否则点不了
+let cursorModeOn = false;
+function applyCursorMode() {
+  if (!cv) return;
+  const want = INPUT.scheme === 'mouse' && state && state.phase === 'playing';
+  if (want === cursorModeOn) return;
+  cursorModeOn = want;
+  cv.classList.toggle('mouse-mode', want);
 }
 
 function cycleScheme(dir) {
@@ -223,7 +232,6 @@ cv.addEventListener('touchcancel', endTouch);
 loadScheme();
 INPUT_READY = true;
 touchLayout();
-cv.classList.toggle('mouse-mode', INPUT.scheme === 'mouse');
 
 
 // ============ 3. 音效（WebAudio 合成，零资源） ============
@@ -284,7 +292,7 @@ window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; }
 // ============ 5. 配置 ============
 const CFG = {
   player: { r: 18, speed: 300, maxHp: 100, iframes: 0.75, dashTime: 0.13, dashCd: 1.5, dashMul: 3.4, pickup: 120 },
-  wave: { base: 32, perWave: 1.4 },      // 每波时长 = base + (wave-1)*perWave（32s → 44s）
+  wave: { base: 40, perWave: 1.5 },      // 每波时长 = base + (wave-1)*perWave（40s → 53.5s）
   wavesPerLevel: 10,
   maxWeapons: 6,
   waveHeal: 0.18,                         // 每波开始回复最大生命的百分比
@@ -310,8 +318,9 @@ const CFG = {
     { picks: 6, materials: 220, slots: 2 },    // 第 3 关
   ],
 
-  // —— 鼠标跟随：光标即主角目标点，follow 越大越"贴手"（1/秒 的指数逼近速率）——
-  mouse: { follow: 30 },
+  // —— 鼠标跟随：光标即主角目标点 ——
+  // follow 越大越贴手；speedMul 是相对移速的上限，用来给鼠标模式加一点限制
+  mouse: { follow: 20, speedMul: 1.9 },
   // —— 触屏摇杆死区与半径 ——
   touch: { joyR: 62, dead: 0.14 },
 
