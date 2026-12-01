@@ -303,6 +303,9 @@ const CFG = {
   reviewEveryWave: true,                  // 每波结束弹「打分 + 反馈」面板
   levelupChargeTime: 1.05,               // 升级前的蓄力发光时长（秒）
   levelupAutoPick: 5,                    // 升级界面不点的话，几秒后自动拿"推荐"项
+
+  // —— GM 后台 ——
+  gmPassword: 'spudgm',                  // F9 打开后台，输入这个密码
   xpWarnAt: 0.72,                         // 经验到 72% 开始预警发光
 
   // —— 经验球存活时间：不捡会消失；消失前闪烁提醒 ——
@@ -675,6 +678,7 @@ function newState() {
     banner: null, stageSelectIndex: 0, legacyPicks: 0, selTab: 0, tagIdx: 0, legacyMode: false,
     introHold: 0, lastEscaped: 0, lvFrom: 1, lvTo: 1, lvFx: 0, lvFxMax: 1.05, lvFxNew: false,
     lvT: 0, lvTMax: 5, recIdx: 0, lvPicked: 0, lvTotal: 1, lvPick: null,
+    gmUnlocked: false, gmPass: '', gmErr: 0, gmBack: null, god: false,
     hazards: [], weather: null, bolts: [], boltCd: 3,
     mode: null, statue: null, ally: null,
   };
@@ -1034,6 +1038,7 @@ function killEnemy(e) {
 
 function damagePlayer(amount, isCrit, src) {
   const p = player;
+  if (state.god) return;
   if (p.invuln > 0 || state.phase !== 'playing') return;
 
   // 闪避：完全免伤
@@ -2406,6 +2411,7 @@ let RUN_COUNTER = 0;
 function startRun(stageIdx) {
   hideFeedbackInput();
   state = newState();
+  state.gmUnlocked = GM_UNLOCKED;
   state.runId = ++RUN_COUNTER;
   player = makePlayer();
   const idx = clamp(stageIdx || 0, 0, LEVELS.length - 1);
@@ -3424,7 +3430,7 @@ function drawTitle() {
   ctx.restore();
 
   txt('SPUD BRAWL', W / 2, 132, 66, 800, '#eaf4ff', 'center');
-  txt('土豆兄弟风格 · 割草生存原型 v0.10', W / 2, 182, 18, 600, 'rgba(150,190,230,0.9)', 'center');
+  txt('土豆兄弟风格 · 割草生存原型 v0.11', W / 2, 182, 18, 600, 'rgba(150,190,230,0.9)', 'center');
 
   const lines = [
     '武器自动开火　·　每关 10 波，第 10 波有 BOSS',
@@ -3848,6 +3854,8 @@ function render() {
 
   if (state.phase === 'title') { drawTitle(); return; }
   if (state.phase === 'stageselect') { drawStageSelect(); return; }
+  if (state.phase === 'gmpass') { drawGmPass(); return; }
+  if (state.phase === 'gm') { drawGm(); return; }
 
   if (state.phase !== 'shop' && state.phase !== 'levelup' && state.phase !== 'review' && state.phase !== 'info') drawHUD();
 
@@ -4344,6 +4352,249 @@ function clearLogs() {
   SFX.deny();
 }
 
+// ============ 28.58 GM 后台（F9 + 密码） ============
+let GM_UNLOCKED = false;   // 本次会话内解锁过就一直有效（开局重置也要保留）
+const GM_STATS = [
+  { k: 'damage', n: '伤害倍率', step: 0.1, dec: 2 },
+  { k: 'atkSpeed', n: '攻击速度', step: 0.1, dec: 2 },
+  { k: 'crit', n: '暴击率', step: 0.05, dec: 0, pct: true },
+  { k: 'critMult', n: '暴击伤害', step: 0.25, dec: 2 },
+  { k: 'maxHp', n: '生命上限', step: 20, dec: 0 },
+  { k: 'regen', n: '回血/秒', step: 0.5, dec: 1 },
+  { k: 'armor', n: '护甲', step: 1, dec: 0 },
+  { k: 'shieldMax', n: '护盾上限', step: 10, dec: 0 },
+  { k: 'lifesteal', n: '吸血', step: 0.02, dec: 0, pct: true },
+  { k: 'dodge', n: '闪避', step: 0.05, dec: 0, pct: true },
+  { k: 'speed', n: '移动速度', step: 20, dec: 0 },
+  { k: 'pickup', n: '拾取范围', step: 20, dec: 0 },
+  { k: 'luck', n: '幸运', step: 1, dec: 0 },
+  { k: 'xpGain', n: '经验加成', step: 0.1, dec: 2 },
+  { k: 'matGain', n: '材料加成', step: 0.1, dec: 2 },
+];
+
+function toggleGm() {
+  if (state.phase === 'gm') { closeGm(); return; }
+  if (state.gmUnlocked) { openGm(); return; }
+  state.gmBack = state.phase;
+  state.gmPass = '';
+  state.gmErr = 0;
+  state.phase = 'gmpass';
+}
+
+function submitGmPass() {
+  if (state.gmPass === CFG.gmPassword) {
+    state.gmUnlocked = true;
+    GM_UNLOCKED = true;
+    state.gmErr = 0;
+    openGm();
+    SFX.levelup();
+  } else {
+    state.gmErr = 1;
+    state.gmPass = '';
+    SFX.deny();
+  }
+}
+
+function openGm() {
+  state.gmBack = state.phase === 'gm' ? state.gmBack : state.phase;
+  state.phase = 'gm';
+}
+
+function closeGm() {
+  state.phase = state.gmBack && state.gmBack !== 'gm' ? state.gmBack : 'paused';
+  if (state.phase === 'gmpass') state.phase = 'title';
+}
+
+// 布局：所有可点区域在这里算，画和点用同一份
+function gmLayout() {
+  const L = { levels: [], wave: [], stats: [], tools: [] };
+  const lx = 70, ly = 120;
+  LEVELS.forEach((lv, i) => {
+    L.levels.push({ x: lx, y: ly + i * 52, w: 300, h: 42, i, name: lv.title + ' · ' + lv.name });
+  });
+  const wy = ly + LEVELS.length * 52 + 16;
+  L.wave.push({ x: lx, y: wy, w: 42, h: 34, d: -1 });
+  L.wave.push({ x: lx + 50, y: wy, w: 90, h: 34, d: 0 });
+  L.wave.push({ x: lx + 148, y: wy, w: 42, h: 34, d: 1 });
+  L.tools.push({ x: lx, y: wy + 50, w: 300, h: 40, id: 'jump', name: '立刻进入（用当前波次）' });
+
+  const sx = 420, sy = 120, rowH = 31, colW = 244;
+  GM_STATS.forEach((s, i) => {
+    const col = i < 8 ? 0 : 1;
+    const row = i < 8 ? i : i - 8;
+    const x = sx + col * colW, y = sy + row * rowH;
+    L.stats.push({
+      k: s.k, def: s, labelX: x + 4,
+      minus: { x: x + 150, y: y + 3, w: 26, h: 22 },
+      plus: { x: x + 180, y: y + 3, w: 26, h: 22 },
+      y,
+    });
+  });
+
+  const tx = 910, ty = 120;
+  const tools = [
+    ['mat', '材料 +500'],
+    ['mat2', '材料 +5000'],
+    ['xp', '经验 +50'],
+    ['lvl', '等级 +1（送一次升级）'],
+    ['heal', '回满血 + 满护盾'],
+    ['god', '无敌：' + (state.god ? '开' : '关')],
+    ['clear', '清空场上敌人'],
+    ['boss', '立刻刷一只 BOSS'],
+    ['clearlvl', '一键过关（进入下一关）'],
+    ['unlock', '解锁全部关卡'],
+    ['close', '关闭后台（Esc）'],
+  ];
+  tools.forEach((t, i) => {
+    L.tools.push({ x: tx, y: ty + i * 44, w: 300, h: 36, id: t[0], name: t[1] });
+  });
+  return L;
+}
+
+function gmAdjust(k, dir) {
+  const def = GM_STATS.find(s => s.k === k);
+  if (!def) return;
+  const st = player.stats;
+  let v = st[k] + def.step * dir;
+  const clampMap = {
+    crit: [0, 1], dodge: [0, 0.9], lifesteal: [0, 0.6], maxHp: [10, 99999],
+    speed: [60, 3000], armor: [0, 999], shieldMax: [0, 9999], regen: [0, 200],
+    damage: [0.1, 99], atkSpeed: [0.1, 20], critMult: [1, 50], pickup: [20, 4000],
+    luck: [0, 99], xpGain: [0.1, 50], matGain: [0.1, 50],
+  };
+  const c = clampMap[k];
+  if (c) v = clamp(v, c[0], c[1]);
+  st[k] = v;
+  if (k === 'maxHp') player.hp = Math.min(player.hp, st.maxHp);
+  if (k === 'shieldMax') player.shield = Math.min(player.shield, st.shieldMax);
+  SFX.pickup();
+}
+
+function gmTool(id) {
+  switch (id) {
+    case 'mat': state.materials += 500; break;
+    case 'mat2': state.materials += 5000; break;
+    case 'xp': addXp(50); break;
+    case 'lvl': state.level++; state.pendingLevelUps++; state.lvFxNew = true; break;
+    case 'heal':
+      player.hp = player.stats.maxHp;
+      player.shield = player.stats.shieldMax;
+      player.shieldHold = CFG.shield.hold;
+      break;
+    case 'god': state.god = !state.god; break;
+    case 'clear':
+      for (const e of state.enemies) { burst(e.x, e.y, e.color, 6, 180, 3); e.dead = true; }
+      state.enemies.length = 0;
+      break;
+    case 'boss': spawnEnemy('boss'); break;
+    case 'clearlvl':
+      if (state.levelIndex + 1 < LEVELS.length) { closeGm(); nextLevel(); }
+      else { closeGm(); gotoStageSelect(); }
+      return;
+    case 'unlock':
+      LEVELS.forEach((l, i) => { PROGRESS.cleared[i] = true; });
+      PROGRESS.save();
+      break;
+    case 'close': closeGm(); return;
+  }
+  SFX.buy();
+}
+
+function drawGmPass() {
+  dimBackdrop();
+  txt('GM 后 台', W / 2, 250, 40, 800, '#eaf4ff', 'center');
+  txt('输入密码（Esc 取消）', W / 2, 306, 14, 600, 'rgba(170,200,230,0.85)', 'center');
+  const r = { x: W / 2 - 180, y: 336, w: 360, h: 60 };
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  rr(r.x, r.y, r.w, r.h, 12); ctx.fill();
+  ctx.lineWidth = state.gmErr ? 2.5 : 1.6;
+  ctx.strokeStyle = state.gmErr ? '#ff5d6c' : 'rgba(140,190,255,0.5)';
+  rr(r.x, r.y, r.w, r.h, 12); ctx.stroke();
+  ctx.restore();
+  const shown = '●'.repeat(state.gmPass.length) || '';
+  txt(shown, W / 2, r.y + 30, 22, 700, '#eaf4ff', 'center');
+  if (!state.gmPass.length) txt('· · · · · ·', W / 2, r.y + 30, 18, 500, 'rgba(150,180,210,0.35)', 'center');
+  if (state.gmErr) txt('密码不对', W / 2, r.y + 80, 14, 700, '#ff5d6c', 'center');
+  txt('F9 也可以打开这个框', W / 2, 470, 12, 600, 'rgba(140,170,200,0.5)', 'center');
+}
+
+function drawGm() {
+  dimBackdrop();
+  const L = gmLayout();
+  txt('GM 后 台', 70, 66, 30, 800, '#eaf4ff');
+  txt('F9 / Esc 关闭　·　改完立刻生效', W - 70, 66, 12.5, 600, 'rgba(150,180,210,0.7)', 'right');
+
+  // 关卡
+  txt('自由选关', 70, 104, 13, 800, 'rgba(150,190,225,0.9)');
+  L.levels.forEach(b => {
+    const on = state.levelIndex === b.i;
+    const hov = inRect(b, mouse.x, mouse.y);
+    ctx.save();
+    ctx.fillStyle = on ? 'rgba(95,184,255,0.22)' : hov ? 'rgba(255,255,255,0.09)' : 'rgba(255,255,255,0.04)';
+    rr(b.x, b.y, b.w, b.h, 10); ctx.fill();
+    ctx.strokeStyle = on ? '#5fb8ff' : 'rgba(140,190,255,0.22)';
+    ctx.lineWidth = on ? 2 : 1.2;
+    rr(b.x, b.y, b.w, b.h, 10); ctx.stroke();
+    ctx.restore();
+    txt(b.name, b.x + 14, b.y + b.h / 2, 13, 700, on ? '#cfe8ff' : 'rgba(200,220,240,0.85)');
+  });
+
+  // 波次
+  const wy = L.wave[0].y;
+  txt('波次', 70, wy - 12, 12, 700, 'rgba(150,190,225,0.8)');
+  L.wave.forEach(b => {
+    if (b.d === 0) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(0,0,0,0.4)';
+      rr(b.x, b.y, b.w, b.h, 8); ctx.fill();
+      ctx.restore();
+      txt(String(state.wave) + ' / ' + CFG.wavesPerLevel, b.x + b.w / 2, b.y + b.h / 2, 14, 800, '#eaf4ff', 'center');
+    } else {
+      drawButton({ x: b.x, y: b.y, w: b.w, h: b.h }, b.d < 0 ? '−' : '+', true, inRect(b, mouse.x, mouse.y), '');
+    }
+  });
+
+  // 立刻进入
+  L.tools.filter(t => t.id === 'jump').forEach(b => {
+    drawButton(b, b.name, true, inRect(b, mouse.x, mouse.y), '');
+  });
+
+  // 属性
+  txt('属性直接改', 420, 104, 13, 800, 'rgba(150,190,225,0.9)');
+  L.stats.forEach(s => {
+    const v = player.stats[s.def.k];
+    const shown = s.def.pct ? Math.round(v * 100) + '%' : v.toFixed(s.def.dec || 0);
+    txt(s.def.n, s.labelX, s.y + 14, 12.5, 600, 'rgba(205,222,240,0.92)');
+    txt(shown, s.minus.x - 10, s.y + 14, 13, 800, '#ffe066', 'right');
+    ['minus', 'plus'].forEach(key => {
+      const r = s[key];
+      const hov = inRect(r, mouse.x, mouse.y);
+      ctx.save();
+      ctx.fillStyle = hov ? 'rgba(95,184,255,0.3)' : 'rgba(255,255,255,0.07)';
+      rr(r.x, r.y, r.w, r.h, 6); ctx.fill();
+      ctx.strokeStyle = 'rgba(140,190,255,0.35)';
+      ctx.lineWidth = 1;
+      rr(r.x, r.y, r.w, r.h, 6); ctx.stroke();
+      ctx.restore();
+      txt(key === 'minus' ? '−' : '+', r.x + r.w / 2, r.y + r.h / 2, 15, 800, '#cfe0f2', 'center');
+    });
+  });
+
+  // 工具
+  txt('工具', 910, 104, 13, 800, 'rgba(150,190,225,0.9)');
+  L.tools.filter(t => t.id !== 'jump').forEach(b => {
+    const on = b.id === 'god' && state.god;
+    drawButton(b, b.name, true, inRect(b, mouse.x, mouse.y), '');
+    if (on) txt('●', b.x + b.w - 16, b.y + b.h / 2, 12, 800, '#6ef3c5', 'center');
+  });
+
+  // 状态
+  txt('角色 Lv.' + state.level + '　血 ' + Math.round(player.hp) + '/' + Math.round(player.stats.maxHp) +
+    '　◆' + Math.round(state.materials) + '　无敌 ' + (state.god ? '开' : '关'),
+    W / 2, H - 28, 12.5, 600, 'rgba(150,180,210,0.7)', 'center');
+}
+
 // ============ 28.6 日志采集 ============
 const LOG = { endpoint: '/feedback', enabled: true, pending: 0, count: 0, lastOk: 0, lastFail: 0 };
 
@@ -4645,6 +4896,31 @@ function handleKeyDown(e) {
   if (e.code === 'KeyM') { SFX.toggle(); return; }
   if (e.code === 'F4') { cycleScheme(1); addText(W / 2, 120, '操作方式：' + INPUT.scheme, '#5fb8ff', 16); return; }
 
+  // F9：GM 后台（第一次要输密码）
+  if (e.code === 'F9') {
+    toggleGm();
+    e.preventDefault();
+    return;
+  }
+
+  // 密码框独占键盘
+  if (state.phase === 'gmpass') {
+    if (e.code === 'Enter') { submitGmPass(); return; }
+    if (e.code === 'Escape') { state.phase = state.gmBack || 'title'; return; }
+    if (e.code === 'Backspace') { state.gmPass = state.gmPass.slice(0, -1); return; }
+    const ch = e.key;
+    if (ch && ch.length === 1 && /[\w@#!\-.]/.test(ch)) {
+      state.gmPass = (state.gmPass + ch).slice(0, 24);
+    }
+    return;
+  }
+
+  // GM 面板里只处理 Esc 关闭
+  if (state.phase === 'gm') {
+    if (e.code === 'Escape') closeGm();
+    return;
+  }
+
   // Tab：属性 / 商店概率 / 流派 / 手柄自检
   if (e.code === 'Tab') {
     if (state.phase === 'info') closeInfo();
@@ -4742,6 +5018,61 @@ function onPointerDown() {
   if (ph === 'title') {
     if (hitSchemeRow(SCHEME_Y_TITLE)) return;
     gotoStageSelect();
+    return;
+  }
+
+  if (ph === 'gm') {
+    const L = gmLayout();
+    for (const b of L.levels) {
+      if (inRect(b, mouse.x, mouse.y)) {
+        const wantWave = state.wave;
+        closeGm();
+        startRun(b.i);
+        state.wave = clamp(wantWave, 1, CFG.wavesPerLevel);
+        if (state.phase === 'shop' || state.phase === 'levelup') {
+          state.pendingLevelUps = 0;
+          state.legacyPicks = 0;
+          startWave();
+        }
+        return;
+      }
+    }
+    for (const b of L.wave) {
+      if (b.d === 0) continue;
+      if (inRect(b, mouse.x, mouse.y)) {
+        state.wave = clamp(state.wave + b.d, 1, CFG.wavesPerLevel);
+        SFX.pickup();
+        return;
+      }
+    }
+    for (const s of L.stats) {
+      if (inRect(s.minus, mouse.x, mouse.y)) { gmAdjust(s.k, -1); return; }
+      if (inRect(s.plus, mouse.x, mouse.y)) { gmAdjust(s.k, 1); return; }
+    }
+    for (const b of L.tools) {
+      if (inRect(b, mouse.x, mouse.y)) {
+        if (b.id === 'jump') {
+          const lvl = state.levelIndex, w = state.wave;
+          closeGm();
+          startRun(lvl);
+          state.wave = clamp(w, 1, CFG.wavesPerLevel);
+          if (state.phase === 'shop' || state.phase === 'levelup') {
+            state.pendingLevelUps = 0;
+            state.legacyPicks = 0;
+            startWave();
+          }
+          return;
+        }
+        gmTool(b.id);
+        return;
+      }
+    }
+    return;
+  }
+
+  if (ph === 'gmpass') {
+    // 点一下等于确认（方便触屏）
+    submitGmPass();
     return;
   }
 
@@ -5063,7 +5394,23 @@ if (QS.has('auto')) {
   }
 }
 
+// GM：直接开后门（自检用）
+if (QS.get('gm') === 'pass') {
+  state.phase = 'gmpass';
+  state.gmBack = 'title';
+  state.gmPass = '';
+} else if (QS.has('gm')) {
+  GM_UNLOCKED = true;
+  state.gmUnlocked = true;
+  state.gmBack = 'playing';
+  state.phase = 'gm';
+  if (QS.has('gmtest')) {
+    gmAdjust('damage', 3);
+    gmAdjust('crit', 2);
+    gmAdjust('maxHp', 2);
+    gmTool('mat');
+    gmTool('lvl');
+  }
+}
+
 requestAnimationFrame(loop);
-
-
-
